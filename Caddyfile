@@ -27,6 +27,21 @@
 	}
 }
 
+# Password-protected preview of the server's website, for checking it before the cut-over.
+# Set PREVIEW_ADDR, PREVIEW_USER and PREVIEW_HASH in .env (see .env.example); drop them after the cut-over.
+{$PREVIEW_ADDR} {
+	import common
+	header X-Robots-Tag "noindex, nofollow"
+	basic_auth {
+		{$PREVIEW_USER} {$PREVIEW_HASH}
+	}
+	reverse_proxy website:4321 {
+		transport http {
+			read_timeout 30s
+		}
+	}
+}
+
 {$WWW_ADDR:http://www.localhost} {
 	redir {$SITE_URL:http://localhost}{uri} permanent
 }

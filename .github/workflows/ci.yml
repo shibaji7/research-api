@@ -56,6 +56,7 @@ jobs:
           WEBSITE_DIR: ./website
           GIT_SHA: ${{ github.sha }}
           CF_BEACON_TOKEN: 0123456789abcdef0123456789abcdef   # a dummy: checks that the loader uses it
+          PREVIEW_HASH: JDJhJDE0JDFMLnUzYUFRYzJLR29rOTVFeFcwbWVEMkxrbUxKWDJ5YUluRjZOWUluNU13ekxSdnBEN0oy   # password ci-preview-only
         run: docker compose up --build -d --wait --wait-timeout 300
       - name: Smoke test through Caddy
         run: |
@@ -111,6 +112,11 @@ jobs:
             echo "skip: website master has no contact form yet"
           fi
           code=$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" http://www.localhost/cv.html); echo "www -> $code"; test "$code" = "301 http://localhost/cv.html"
+          # preview site: password required, not indexed
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://preview.localhost/); echo "preview, no password -> $code"; test "$code" = 401
+          code=$(curl -s -o /dev/null -w '%{http_code}' -u preview:wrong http://preview.localhost/); test "$code" = 401
+          ok -u preview:ci-preview-only http://preview.localhost/publications.html
+          curl -s -D - -o /dev/null -u preview:ci-preview-only http://preview.localhost/ | grep -qi '^x-robots-tag: noindex'
       - name: Logs
         if: always()
         run: docker compose logs --tail 80
@@ -143,6 +149,7 @@ jobs:
           sudo ufw status | grep -qE '^443/tcp +ALLOW'
           swapon --show | grep -q .
           test -d /srv/website/.git && test -d /srv/research-api/.git
+          grep -q 'ops/autodeploy.sh' /etc/cron.d/research-autodeploy
           sudo bash "$GITHUB_WORKSPACE/ops/bootstrap.sh" > /dev/null   # runs again without errors
       - name: deploy.sh (as deploy, this commit, local names)
         run: |
@@ -162,6 +169,9 @@ jobs:
           if sudo -u deploy env SKIP_PULL=1 ops/deploy.sh; then echo "should have refused live mode"; exit 1; fi
           sudo -u deploy mv .env.good .env
           sudo -u deploy -H env SKIP_PULL=1 ops/deploy.sh
+          # autodeploy: runs as deploy, takes the lock, and stays quiet or reports without deploying
+          sudo -u deploy -H env DRY_RUN=1 ops/autodeploy.sh
+          sudo -u deploy touch .autodeploy-off && sudo -u deploy -H ops/autodeploy.sh && sudo -u deploy rm .autodeploy-off
       - name: Logs
         if: failure()
         run: cd /srv/research-api && sudo docker compose logs --tail 60

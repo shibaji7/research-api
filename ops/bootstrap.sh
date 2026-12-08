@@ -11,7 +11,7 @@
 #   - firewall: only SSH, 80 and 443 open
 #   - installs Docker Engine + Compose from Docker's own apt repository (skipped if Docker is there)
 #   - clones research-api and the website into /srv (the stack keeps no data of its own: nothing to back up
-#     except .env)
+#     except .env), and a cron job that redeploys when either repository has new commits
 #
 # Settings (environment): DEPLOY_USER (deploy), SWAP_GB (2), RA_REPO, WEBSITE_REPO, SRV (/srv)
 set -euo pipefail
@@ -129,6 +129,12 @@ clone() { # repo dir branch
 }
 clone "$RA_REPO" "$SRV/research-api" main
 clone "$WEBSITE_REPO" "$SRV/website" master
+
+say "Automatic deploys (every 5 minutes, only when GitHub has new commits)"
+cat > /etc/cron.d/research-autodeploy <<EOF
+*/5 * * * * $DEPLOY_USER $SRV/research-api/ops/autodeploy.sh 2>&1 | logger -t autodeploy
+EOF
+chmod 644 /etc/cron.d/research-autodeploy
 
 say "Done"
 cat <<EOF

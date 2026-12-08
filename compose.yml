@@ -12,6 +12,10 @@ services:
       WWW_ADDR: ${WWW_ADDR:-http://www.localhost}
       API_ADDR: ${API_ADDR:-http://api.localhost}
       SITE_URL: ${SITE_URL:-http://localhost}
+      # preview site; the default hash belongs to a random password nobody has
+      PREVIEW_ADDR: ${PREVIEW_ADDR:-http://preview.localhost}
+      PREVIEW_USER: ${PREVIEW_USER:-preview}
+      PREVIEW_HASH: ${PREVIEW_HASH:-JDJhJDE0JFk4dm5sa0dYa1hYcnY2T2c3MUNPZy5vaTdmNUxUVlRwdXlRTTZDUzdlR1hiMDNwSHV4aHVx}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

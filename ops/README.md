@@ -7,8 +7,9 @@ Cloudflare. GitHub Pages keeps serving a static copy of the website as the fallb
 
 | Script | Where | What |
 |---|---|---|
-| `ops/bootstrap.sh` | new server, as root, once | packages, automatic security updates, swap, user `deploy`, SSH keys only, firewall (22/80/443), Docker, code in `/srv` |
+| `ops/bootstrap.sh` | new server, as root, once | packages, automatic security updates, swap, user `deploy`, SSH keys only, firewall (22/80/443), Docker, code in `/srv`, autodeploy cron |
 | `ops/deploy.sh` | server, as `deploy` | pull code, build, start, wait for healthy, check |
+| `ops/autodeploy.sh` | server, cron every 5 min | runs `deploy.sh` when GitHub has new commits (merged articles go live on their own); log: `journalctl -t autodeploy` |
 | `ops/check.sh local` | server | every service through Caddy on this machine |
 | `ops/check.sh public [site]` | anywhere | real names over HTTPS, certificate dates |
 
@@ -48,13 +49,15 @@ The website stays on GitHub Pages in this phase; only `api.` points at the serve
 5. **Deploy**: `ops/deploy.sh` (the first build takes several minutes). It ends with `0 failed`.
 6. **Check from outside**: `ops/check.sh public` on your own machine.
 
-To look at the server-rendered website before the cut-over, tunnel to the server and use the
-`localhost` name Caddy already serves: `ssh -L 8080:localhost:80 deploy@SERVER_IP`, then open
-`http://localhost:8080` (`/now`, the flare map, the other pages).
+To look at the server-rendered website before the cut-over: add DNS `preview` A/AAAA (DNS only), set
+`PREVIEW_ADDR`, `PREVIEW_USER`, `PREVIEW_HASH` in `.env` (see `.env.example`) and run `ops/deploy.sh`; then open
+`https://preview.shibajichakraborty.science` (password-protected, not indexed). The contact form refuses posts
+from this address on purpose (it only accepts its own site). Or, from a machine with the SSH key:
+`ssh -L 8080:localhost:80 deploy@SERVER_IP` and `http://localhost:8080`.
 
 ## Step 9: cut-over (website to the server)
 
-1. In `.env`, uncomment `SITE_ADDR`, `WWW_ADDR` and `SITE_URL`; run `ops/deploy.sh`.
+1. In `.env`, uncomment `SITE_ADDR`, `WWW_ADDR` and `SITE_URL`, delete the `PREVIEW_*` lines; run `ops/deploy.sh`.
    Caddy cannot get certificates for these names until DNS points here, so do step 2 straight after.
 2. Cloudflare (DNS only): replace the four GitHub A records and four AAAA records on the apex
    with one A (server IPv4) and one AAAA (server IPv6); change `www` from a CNAME to
@@ -80,7 +83,8 @@ everything else works. Switch back once `ops/check.sh local` passes on the serve
 
 ## Day to day
 
-- Update: `ops/deploy.sh` (pulls both repositories, rebuilds what changed).
+- Update: automatic within 5 minutes of a push to either repository (`journalctl -t autodeploy`); by hand:
+  `ops/deploy.sh`. Pause the automatic one: `touch /srv/research-api/.autodeploy-off`.
 - Logs: `cd /srv/research-api && docker compose logs --tail 100 <service>`.
 - Restart one service: `docker compose restart xrap`.
 - Analytics: Cloudflare dashboard > Analytics & Logs > Web Analytics.

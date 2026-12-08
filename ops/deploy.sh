@@ -18,6 +18,12 @@ WAIT=${WAIT:-600}
 cd "$RA_DIR"
 
 say() { printf '\n== %s\n' "$*"; }
+
+# One deploy at a time (ops/autodeploy.sh takes the same lock and passes DEPLOY_LOCK_HELD=1).
+if [ "${DEPLOY_LOCK_HELD:-}" != 1 ]; then
+  exec 9>/tmp/research-deploy.lock
+  flock -w 1800 9 || { echo "ERROR: another deploy has been running for 30 minutes" >&2; exit 1; }
+fi
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 [ -f .env ] || die ".env missing: cp .env.example .env and fill it in (see ops/README.md)"
@@ -58,6 +64,7 @@ docker compose up -d --remove-orphans --wait --wait-timeout "$WAIT" || {
 }
 docker compose ps --format 'table {{.Service}}\t{{.Status}}'
 docker image prune -f >/dev/null
+docker builder prune -f --filter until=168h >/dev/null   # build cache older than a week
 
 say "Checking from inside the server"
 "$RA_DIR/ops/check.sh" local
