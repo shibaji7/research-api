@@ -1,6 +1,6 @@
 # Website + research APIs on one machine.
 #   local / CI:  docker compose up --build      -> http://localhost , http://api.localhost/xrap/docs
-#   server:      .env sets SITE_ADDR, WWW_ADDR, API_ADDR, SITE_URL, ACME_EMAIL and image tags
+#   server:      .env sets SITE_ADDR, WWW_ADDR, API_ADDR, SITE_URL and image tags
 name: research
 services:
   caddy:
@@ -12,7 +12,6 @@ services:
       WWW_ADDR: ${WWW_ADDR:-http://www.localhost}
       API_ADDR: ${API_ADDR:-http://api.localhost}
       SITE_URL: ${SITE_URL:-http://localhost}
-      ACME_EMAIL: ${ACME_EMAIL:-admin@localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

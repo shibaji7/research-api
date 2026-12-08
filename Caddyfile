@@ -2,10 +2,8 @@
 #   local / CI : defaults below (plain HTTP on *.localhost)
 #   server     : SITE_ADDR=shibajichakraborty.science  WWW_ADDR=www.shibajichakraborty.science
 #                API_ADDR=api.shibajichakraborty.science
-#                (Caddy then gets HTTPS certificates itself)
-{
-	email {$ACME_EMAIL:admin@localhost}
-}
+#                (Caddy then gets HTTPS certificates itself, from Let's Encrypt without a contact email:
+#                 a placeholder address is rejected, and Caddy renews and alerts in its own log)
 
 (common) {
 	encode zstd gzip

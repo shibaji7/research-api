@@ -41,7 +41,7 @@ The website stays on GitHub Pages in this phase; only `api.` points at the serve
 
    ```bash
    cd /srv/research-api && cp .env.example .env
-   nano .env        # ACME_EMAIL (optional), CF_BEACON_TOKEN; leave the website lines commented
+   nano .env        # CF_BEACON_TOKEN; leave the website lines commented
    chmod 600 .env
    ```
 

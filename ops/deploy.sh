@@ -34,9 +34,6 @@ if [ -n "$tok" ]; then
 else
   echo "analytics: off (CF_BEACON_TOKEN empty)"
 fi
-if [ -n "$api$site" ] && [ -z "$(env_get ACME_EMAIL)" ]; then
-  echo "note: ACME_EMAIL is empty; Let's Encrypt works without it but cannot warn you about certificate problems"
-fi
 if [ "$(env_get CONTACT_MODE)" = live ]; then
   for k in CONTACT_TO CONTACT_FROM TURNSTILE_SITEKEY TURNSTILE_SECRET; do [ -n "$(env_get "$k")" ] || die "CONTACT_MODE=live needs $k"; done
   [ -n "$(env_get RESEND_API_KEY)$(env_get POSTMARK_TOKEN)" ] || die "CONTACT_MODE=live needs RESEND_API_KEY or POSTMARK_TOKEN"
