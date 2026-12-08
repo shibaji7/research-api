@@ -1,0 +1,6 @@
+geopulse @ https://github.com/shibaji7/geopulse/archive/d0d5546cc881f325d9e29f4dce077dac5878e369.tar.gz
+fastapi==0.165.*
+uvicorn[standard]==0.56.*
+redis==8.*
+httpx
+pytest

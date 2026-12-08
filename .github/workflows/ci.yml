@@ -8,26 +8,40 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [xrap, scubas, geopulse]
+    env:
+      SETUPTOOLS_SCM_PRETEND_VERSION_FOR_XRAP: "0.1+g3294843"
+      SCUBAS_COMMIT: dd4ee93bde5b121909d0843b6688230b4e6a04f6
+      GEOPULSE_COMMIT: d0d5546cc881f325d9e29f4dce077dac5878e369
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install
-        env:
-          SETUPTOOLS_SCM_PRETEND_VERSION_FOR_XRAP: "0.1+g3294843"
-        run: pip install -r services/xrap/requirements-test.txt
-      - name: Unit tests (GOES replaced by a synthetic series)
-        working-directory: services/xrap
+        run: pip install -r services/${{ matrix.service }}/requirements-test.txt
+      - name: Model data from the pinned package source (same files the image uses)
+        run: |
+          mkdir -p "$RUNNER_TEMP/scubas" "$RUNNER_TEMP/geopulse"
+          curl -sL "https://github.com/shibaji7/SCUBAS/archive/$SCUBAS_COMMIT.tar.gz" | tar -xz -C "$RUNNER_TEMP/scubas" --strip-components=2 "SCUBAS-$SCUBAS_COMMIT/examples/network_1989.py" "SCUBAS-$SCUBAS_COMMIT/examples/datasets/1989"
+          curl -sL "https://github.com/shibaji7/geopulse/archive/$GEOPULSE_COMMIT.tar.gz" | tar -xz -C "$RUNNER_TEMP/geopulse" --strip-components=2 "geopulse-$GEOPULSE_COMMIT/benchmarks/horton2012"
+          echo "SCUBAS_EXAMPLES=$RUNNER_TEMP/scubas" >> "$GITHUB_ENV"
+          echo "GEOPULSE_BENCHMARKS=$RUNNER_TEMP/geopulse" >> "$GITHUB_ENV"
+      - name: Unit tests (each number checked against the package itself)
+        working-directory: services/${{ matrix.service }}
         run: python -m pytest -q tests
       - name: Live test (real SWPC feed)
+        if: matrix.service == 'xrap'
         working-directory: services/xrap
         env:
           RUN_LIVE: "1"
         run: python -m pytest -q tests -k live
 
   stack:
-    # The whole server stack as it will run on the VPS: Caddy + website + XRAP + Redis.
+    # The whole server stack as it will run on the VPS: Caddy + website + XRAP + SCUBAS + GeoPulse + Redis.
     runs-on: ubuntu-latest
     needs: test
     steps:
@@ -59,6 +73,18 @@ jobs:
           ok "http://api.localhost/xrap/v1/absorption?time=2017-09-06T12:02Z&lat=20&lon=30&freq=10"
           python3 -c "import json;j=json.load(open('/tmp/out'));print('2017-09-06:',j['goes']['class'],j['absorption_db'],'dB');assert j['absorption_db']>10"
           code=$(curl -s -o /dev/null -w '%{http_code}' "http://api.localhost/xrap/v1/absorption?time=2017-09-06T12:02Z&lat=99&lon=0"); test "$code" = 422
+          ok http://localhost/now.html
+          grep -q 'X-ray class' /tmp/out
+          ok "http://localhost/explore/flare-map.html?time=2017-09-06T12:02Z&freq=10"
+          grep -q 'X10.2' /tmp/out
+          ok http://api.localhost/scubas/health
+          grep -q '"store":"redis"' /tmp/out
+          ok "http://api.localhost/scubas/v1/events/tat8-1989"
+          python3 -c "import json;j=json.load(open('/tmp/out'));print('TAT-8 peak:',j['peak']);assert j['peak']['time']=='1989-03-14T01:37Z' and round(j['peak']['v'])==-393"
+          ok http://api.localhost/geopulse/health
+          ok "http://api.localhost/geopulse/v1/benchmarks/horton2012?e_north=1"
+          python3 -c "import json;j=json.load(open('/tmp/out'));d=[abs(s['difference_pct']) for s in j['substations'] if s['difference_pct'] is not None];print('Horton worst %:',max(d));assert max(d)<1"
+          ok http://api.localhost/geopulse/docs
           code=$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" http://www.localhost/cv.html); echo "www -> $code"; test "$code" = "301 http://localhost/cv.html"
       - name: Logs
         if: always()

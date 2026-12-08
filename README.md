@@ -10,8 +10,8 @@ paper to cite. Nothing here re-implements a model; each service calls the publis
 | Service | Base path | Package | Status |
 |---|---|---|---|
 | XRAP: solar-flare HF absorption | `/xrap/v1/` ([docs](https://api.shibajichakraborty.science/xrap/docs)) | [XRAP](https://github.com/shibaji7/XRAP) | built |
-| SCUBAS: submarine-cable voltage | `/scubas/v1/` | [SCUBAS](https://github.com/shibaji7/SCUBAS) | planned |
-| GeoPulse: Earth conductivity models | `/geopulse/v1/` | GeoPulse | planned |
+| SCUBAS: submarine-cable voltage | `/scubas/v1/` ([docs](https://api.shibajichakraborty.science/scubas/docs)) | [SCUBAS](https://github.com/shibaji7/SCUBAS) | built |
+| GeoPulse: Earth conductivity and grid GIC | `/geopulse/v1/` ([docs](https://api.shibajichakraborty.science/geopulse/docs)) | [GeoPulse](https://github.com/shibaji7/geopulse) | built |
 | raidpy, TRACE | | | 2027 |
 
 ## XRAP endpoints
@@ -33,6 +33,40 @@ curl "https://api.shibajichakraborty.science/xrap/v1/absorption?time=2017-09-06T
 
 Cite: Fiori, R. A. D., Chakraborty, S., & Nikitina, L. (2022), JASTP, doi:10.1016/j.jastp.2022.105843.
 
+## SCUBAS endpoints
+
+| Endpoint | What it returns |
+|---|---|
+| `GET /scubas/v1/profiles` | The built-in Ocean-Earth conductivity profiles (layers, thickness, conductivity) |
+| `GET /scubas/v1/events` | Bundled published events: the TAT-8 cable in the March 1989 storm, with its sections |
+| `GET /scubas/v1/events/tat8-1989?start=&end=&step=2` | SCUBAS run as in its `examples/network_1989.py`: E-field and voltage per section, end potentials, total cable voltage, peak |
+| `POST /scubas/v1/cable` | Your own sections (coordinates, profile, driving magnetometer) under the bundled event |
+
+Magnetometer data: FRD (USGS), STJ (NRCan), HAD (BGS) via INTERMAGNET, as shipped with SCUBAS.
+Upload of your own 1-minute data is planned. SCUBAS pinned to commit `dd4ee93`.
+
+```bash
+curl -X POST https://api.shibajichakraborty.science/scubas/v1/cable -H 'Content-Type: application/json' -d '{
+  "sections": [{"id": "A", "profile": "CS_W", "station": "FRD",
+                "start": {"lat": 39.6, "lon": -74.33}, "end": {"lat": 38.79, "lon": -72.62}}]}'
+```
+
+Cite: Chakraborty, S., et al. (2022), Frontiers in Physics, 10, 1022475, doi:10.3389/fphy.2022.1022475.
+
+## GeoPulse endpoints
+
+| Endpoint | What it returns |
+|---|---|
+| `GET /geopulse/v1/earth-models` | Built-in 1-D Earth conductivity models |
+| `GET /geopulse/v1/earth-models/{id}/impedance?fmin=&fmax=&n=` | Plane-wave surface impedance, phase, apparent resistivity |
+| `GET /geopulse/v1/benchmarks/horton2012?e_north=&e_east=` | GIC into each substation of the EPRI21 test grid for a uniform field (V/km), next to Horton et al. (2012) Table VII |
+
+GeoPulse's example case studies are not served: most of them use synthetic stand-ins for
+magnetometer data. GeoPulse pinned to commit `d0d5546` (0.3.0a3).
+
+Cite: Horton, R., et al. (2012), IEEE Trans. Power Delivery, 27(4), 2368-2373, doi:10.1109/TPWRD.2012.2206407, for the benchmark;
+GeoPulse (github.com/shibaji7/geopulse) for the code.
+
 ## Layout
 
 ```
@@ -40,6 +74,8 @@ compose.yml        Caddy + website + one container per service + Redis
 Caddyfile          HTTPS (on the server), routing by name, compression, security headers
 common/            shared FastAPI pieces: provenance, Redis cache, rate limit, errors
 services/xrap/     app.py, Dockerfile (XRAP pinned to a commit), tests/
+services/scubas/   app.py, Dockerfile (SCUBAS and its 1989 example data pinned to a commit), tests/
+services/geopulse/ app.py, Dockerfile (GeoPulse and its Horton benchmark pinned to a commit), tests/
 .github/workflows/ unit tests, live test, and the full stack started and checked through Caddy
 ```
 
@@ -52,6 +88,9 @@ python -m venv --system-site-packages .venv && .venv/bin/pip install -r services
 cd services/xrap && ../../.venv/bin/python -m pytest -q tests
 PYTHONPATH=../../common ../../.venv/bin/uvicorn app:app --port 8000   # http://localhost:8000/xrap/docs
 ```
+
+SCUBAS and GeoPulse tests need the model data from their repositories:
+`SCUBAS_EXAMPLES=<SCUBAS checkout>/examples` and `GEOPULSE_BENCHMARKS=<GeoPulse checkout>/benchmarks`.
 
 The whole stack (needs Docker; the website repo checked out next to this one):
 

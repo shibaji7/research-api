@@ -17,13 +17,18 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [website, xrap]
+    depends_on: [website, xrap, scubas, geopulse]
 
   website:
     image: ${WEBSITE_IMAGE:-ghcr.io/shibaji7/website:latest}
     build:
       context: ${WEBSITE_DIR:-../chakraborty.website}
     restart: unless-stopped
+    environment:
+      # server-rendered pages (/now, /explore/flare-map) call the services inside the Docker network
+      API_XRAP: http://xrap:8000
+      API_SCUBAS: http://scubas:8000
+      API_GEOPULSE: http://geopulse:8000
     read_only: true
     tmpfs: [/tmp]
     mem_limit: 512m
@@ -43,6 +48,40 @@ services:
     tmpfs: [/tmp]
     mem_limit: 1g
     cpus: 1.5
+    depends_on: [redis]
+
+  scubas:
+    image: ${SCUBAS_IMAGE:-ghcr.io/shibaji7/research-api-scubas:latest}
+    build:
+      context: .
+      dockerfile: services/scubas/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-60}
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    cpus: 1.0
+    depends_on: [redis]
+
+  geopulse:
+    image: ${GEOPULSE_IMAGE:-ghcr.io/shibaji7/research-api-geopulse:latest}
+    build:
+      context: .
+      dockerfile: services/geopulse/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-60}
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    cpus: 1.0
     depends_on: [redis]
 
   redis:

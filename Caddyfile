@@ -44,8 +44,28 @@
 	handle /xrap {
 		reverse_proxy xrap:8000
 	}
+	handle /scubas/* {
+		reverse_proxy scubas:8000 {
+			transport http {
+				read_timeout 60s
+			}
+		}
+	}
+	handle /scubas {
+		reverse_proxy scubas:8000
+	}
+	handle /geopulse/* {
+		reverse_proxy geopulse:8000 {
+			transport http {
+				read_timeout 60s
+			}
+		}
+	}
+	handle /geopulse {
+		reverse_proxy geopulse:8000
+	}
 	handle {
 		header Content-Type application/json
-		respond `{"services":{"xrap":"/xrap/docs"},"source":"https://github.com/shibaji7/research-api","note":"Free to use, rate-limited. Every response names the code and data it came from."}` 200
+		respond `{"services":{"xrap":"/xrap/docs","scubas":"/scubas/docs","geopulse":"/geopulse/docs"},"source":"https://github.com/shibaji7/research-api","note":"Free to use, rate-limited. Every response names the code and data it came from."}` 200
 	}
 }
