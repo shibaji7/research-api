@@ -62,8 +62,11 @@ if [ -s /root/.ssh/authorized_keys ]; then
   done < /root/.ssh/authorized_keys
   chown "$DEPLOY_USER:$DEPLOY_USER" "$home/.ssh/authorized_keys" && chmod 600 "$home/.ssh/authorized_keys"
 fi
-echo "$DEPLOY_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-$DEPLOY_USER" && chmod 440 "/etc/sudoers.d/90-$DEPLOY_USER"
-visudo -cq
+# checked before it goes into place: a broken sudoers file would lock sudo for everyone
+tmp=$(mktemp)
+echo "$DEPLOY_USER ALL=(ALL) NOPASSWD:ALL" > "$tmp"
+visudo -cqf "$tmp"
+install -m 440 -o root -g root "$tmp" "/etc/sudoers.d/90-$DEPLOY_USER" && rm -f "$tmp"
 
 say "SSH: keys only, no root login"
 if [ -s "$home/.ssh/authorized_keys" ]; then
