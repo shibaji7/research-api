@@ -8,7 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
 WORKDIR /srv
 # XRAP pinned to a commit from GitHub (tarball, so no git in the image; version set for setuptools_scm)
 RUN SETUPTOOLS_SCM_PRETEND_VERSION_FOR_XRAP="0.1+g${XRAP_COMMIT%${XRAP_COMMIT#???????}}" \
-    pip install --no-cache-dir "xrap @ https://github.com/shibaji7/XRAP/archive/${XRAP_COMMIT}.tar.gz" \
+    pip install --no-cache-dir "xrap[netcdf] @ https://github.com/shibaji7/XRAP/archive/${XRAP_COMMIT}.tar.gz" \
+      "sunpy[net,timeseries]" \
       "fastapi==0.165.*" "uvicorn[standard]==0.56.*" "redis==8.*"
 COPY common/research_api_common /srv/research_api_common
 COPY services/xrap/app.py /srv/app.py

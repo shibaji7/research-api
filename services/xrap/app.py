@@ -9,6 +9,7 @@ before that. Nothing here re-implements the model.
 
 from __future__ import annotations
 
+import logging
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Literal
@@ -24,6 +25,7 @@ from research_api_common import UpstreamError, cached, clean, install, provenanc
 SERVICE = "xrap"
 CITE = "Fiori, R. A. D., Chakraborty, S., & Nikitina, L. (2022). JASTP. doi:10.1016/j.jastp.2022.105843"
 REPO = "https://github.com/shibaji7/XRAP"
+log = logging.getLogger("uvicorn.error")
 RECENT = timedelta(days=6, hours=20)  # SWPC JSON feeds cover the last 7 days
 MAX_WINDOW = timedelta(days=3)
 NEAREST = timedelta(minutes=5)
@@ -86,6 +88,7 @@ def goes_series(start: pd.Timestamp, end: pd.Timestamp) -> dict:
         try:
             ds = xrap.fetch_goes_xrs(start.to_pydatetime(), end.to_pydatetime(), source=src)
         except Exception as e:  # network, archive gaps, SunPy search errors
+            log.warning("GOES fetch failed (%s, %s to %s): %r", src, start, end, e)
             raise UpstreamError(f"GOES/XRS data could not be fetched ({type(e).__name__}).") from e
         t = pd.to_datetime(ds["time"].values, utc=True)
         b = ds["xrsb"].values.astype(float)
