@@ -67,10 +67,19 @@ magnetometer data. GeoPulse pinned to commit `d0d5546` (0.3.0a3).
 Cite: Horton, R., et al. (2012), IEEE Trans. Power Delivery, 27(4), 2368-2373, doi:10.1109/TPWRD.2012.2206407, for the benchmark;
 GeoPulse (github.com/shibaji7/geopulse) for the code.
 
+## Website extras on the same server
+
+- **Contact form** (`/contact.html`, posts to the website's `/api/contact`): test mode by default; checks input,
+  never stores or logs the message. Live when `.env` sets `CONTACT_MODE=live`, `CONTACT_TO`, `CONTACT_FROM`, a
+  Resend or Postmark key, and the Cloudflare Turnstile keys. `NTFY_URL` adds a push with the topic only.
+- **Analytics** (`stats.` → Umami 3.5.0 + Postgres 16, cookie-free). Off on the website until `UMAMI_URL` and
+  `UMAMI_WEBSITE_ID` are set. **First start creates the login `admin` / `umami`: change it immediately**, then add
+  the website in the dashboard and copy its id into `UMAMI_WEBSITE_ID`.
+
 ## Layout
 
 ```
-compose.yml        Caddy + website + one container per service + Redis
+compose.yml        Caddy + website + one container per service + Redis + Umami/Postgres
 Caddyfile          HTTPS (on the server), routing by name, compression, security headers
 common/            shared FastAPI pieces: provenance, Redis cache, rate limit, errors
 services/xrap/     app.py, Dockerfile (XRAP pinned to a commit), tests/
@@ -95,7 +104,7 @@ SCUBAS and GeoPulse tests need the model data from their repositories:
 The whole stack (needs Docker; the website repo checked out next to this one):
 
 ```bash
-docker compose up --build      # http://localhost  and  http://api.localhost/xrap/docs
+docker compose up --build      # http://localhost , http://api.localhost/xrap/docs , http://stats.localhost
 ```
 
 On the server, a `.env` (see `.env.example`) sets the real domain names; Caddy then obtains HTTPS

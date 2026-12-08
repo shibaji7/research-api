@@ -1,7 +1,8 @@
 # One Caddy in front of everything. Addresses come from the environment:
 #   local / CI : defaults below (plain HTTP on *.localhost)
 #   server     : SITE_ADDR=shibajichakraborty.science  WWW_ADDR=www.shibajichakraborty.science
-#                API_ADDR=api.shibajichakraborty.science   (Caddy then gets HTTPS certificates itself)
+#                API_ADDR=api.shibajichakraborty.science   STATS_ADDR=stats.shibajichakraborty.science
+#                (Caddy then gets HTTPS certificates itself)
 {
 	email {$ACME_EMAIL:admin@localhost}
 }
@@ -68,4 +69,9 @@
 		header Content-Type application/json
 		respond `{"services":{"xrap":"/xrap/docs","scubas":"/scubas/docs","geopulse":"/geopulse/docs"},"source":"https://github.com/shibaji7/research-api","note":"Free to use, rate-limited. Every response names the code and data it came from."}` 200
 	}
+}
+
+{$STATS_ADDR:http://stats.localhost} {
+	import common
+	reverse_proxy umami:3000
 }

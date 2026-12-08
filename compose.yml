@@ -11,13 +11,14 @@ services:
       SITE_ADDR: ${SITE_ADDR:-http://localhost}
       WWW_ADDR: ${WWW_ADDR:-http://www.localhost}
       API_ADDR: ${API_ADDR:-http://api.localhost}
+      STATS_ADDR: ${STATS_ADDR:-http://stats.localhost}
       SITE_URL: ${SITE_URL:-http://localhost}
       ACME_EMAIL: ${ACME_EMAIL:-admin@localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [website, xrap, scubas, geopulse]
+    depends_on: [website, xrap, scubas, geopulse, umami]
 
   website:
     image: ${WEBSITE_IMAGE:-ghcr.io/shibaji7/website:latest}
@@ -29,6 +30,18 @@ services:
       API_XRAP: http://xrap:8000
       API_SCUBAS: http://scubas:8000
       API_GEOPULSE: http://geopulse:8000
+      # contact form (test mode unless CONTACT_MODE=live and the keys below are set)
+      CONTACT_MODE: ${CONTACT_MODE:-test}
+      CONTACT_TO: ${CONTACT_TO:-}
+      CONTACT_FROM: ${CONTACT_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      POSTMARK_TOKEN: ${POSTMARK_TOKEN:-}
+      TURNSTILE_SITEKEY: ${TURNSTILE_SITEKEY:-}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      NTFY_URL: ${NTFY_URL:-}
+      # analytics: off until both are set (the website id comes from the Umami dashboard)
+      UMAMI_URL: ${UMAMI_URL:-}
+      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
     read_only: true
     tmpfs: [/tmp]
     mem_limit: 512m
@@ -84,6 +97,43 @@ services:
     cpus: 1.0
     depends_on: [redis]
 
+  # Analytics (cookie-free). First login: admin / umami - change it at once (see README).
+  umami:
+    image: ghcr.io/umami-software/umami:3.5.0
+    restart: unless-stopped
+    init: true
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:-umami-dev-only}@umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:-dev-only-not-secret}
+      DISABLE_TELEMETRY: "1"
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:3000/api/heartbeat"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    depends_on:
+      umami-db:
+        condition: service_healthy
+
+  umami-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:-umami-dev-only}
+    volumes:
+      - umami_db:/var/lib/postgresql/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -94,3 +144,4 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  umami_db:

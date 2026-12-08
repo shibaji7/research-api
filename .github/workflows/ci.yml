@@ -41,7 +41,7 @@ jobs:
         run: python -m pytest -q tests -k live
 
   stack:
-    # The whole server stack as it will run on the VPS: Caddy + website + XRAP + SCUBAS + GeoPulse + Redis.
+    # The whole server stack as it will run on the VPS: Caddy + website + XRAP + SCUBAS + GeoPulse + Umami + Postgres + Redis.
     runs-on: ubuntu-latest
     needs: test
     steps:
@@ -90,6 +90,22 @@ jobs:
           ok "http://api.localhost/geopulse/v1/benchmarks/horton2012?e_north=1"
           python3 -c "import json;j=json.load(open('/tmp/out'));d=[abs(s['difference_pct']) for s in j['substations'] if s['difference_pct'] is not None];print('Horton worst %:',max(d));assert max(d)<1"
           ok http://api.localhost/geopulse/docs
+          ok http://stats.localhost/api/heartbeat
+          # contact form (test mode) and analytics loader; skipped until the website's master has them
+          if grep -q 'api/contact' website/src/pages/contact.astro; then
+            ok http://localhost/contact.html
+            grep -q 'Test mode' /tmp/out
+            code=$(curl -s -o /tmp/out -w '%{http_code}' -H 'Origin: http://localhost' -H 'accept: application/json' \
+              -F name=CI -F email=ci@example.org -F topic=Students -F message='Stack check from GitHub Actions, not a real message.' http://localhost/api/contact)
+            echo "contact -> $code $(cat /tmp/out)"; test "$code" = 200; grep -q '"mode":"test"' /tmp/out
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://localhost' -H 'accept: application/json' -F name=CI -F email=bad http://localhost/api/contact); test "$code" = 422
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' -F name=CI http://localhost/api/contact); test "$code" = 403
+            ok http://localhost/stats.js
+            grep -q 'analytics off' /tmp/out
+            docker compose logs website | grep -q 'contact\] test mode' && ! docker compose logs website | grep -q 'Stack check from GitHub'
+          else
+            echo "skip: website master has no contact form yet"
+          fi
           code=$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" http://www.localhost/cv.html); echo "www -> $code"; test "$code" = "301 http://localhost/cv.html"
       - name: Logs
         if: always()
