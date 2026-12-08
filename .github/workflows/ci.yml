@@ -59,7 +59,7 @@ jobs:
           ok "http://api.localhost/xrap/v1/absorption?time=2017-09-06T12:02Z&lat=20&lon=30&freq=10"
           python3 -c "import json;j=json.load(open('/tmp/out'));print('2017-09-06:',j['goes']['class'],j['absorption_db'],'dB');assert j['absorption_db']>10"
           code=$(curl -s -o /dev/null -w '%{http_code}' "http://api.localhost/xrap/v1/absorption?time=2017-09-06T12:02Z&lat=99&lon=0"); test "$code" = 422
-          code=$(curl -s -o /dev/null -w '%{http_code}' http://www.localhost/cv.html); test "$code" = 308
+          code=$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" http://www.localhost/cv.html); echo "www -> $code"; test "$code" = "301 http://localhost/cv.html"
       - name: Logs
         if: always()
         run: docker compose logs --tail 80
