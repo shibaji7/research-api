@@ -116,7 +116,8 @@ say "Code in ${SRV}"
 install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$SRV/research-api" "$SRV/website" "$SRV/backups"
 clone() { # repo dir branch
   if [ -d "$2/.git" ]; then echo "$2: already cloned"
-  else sudo -u "$DEPLOY_USER" git clone -q --branch "$3" "$1" "$2" && echo "$2: cloned"; fi
+  # from $SRV: the caller's folder (e.g. /root) is not readable by $DEPLOY_USER
+  else (cd "$SRV" && sudo -u "$DEPLOY_USER" git clone -q --branch "$3" "$1" "$2") && echo "$2: cloned"; fi
 }
 clone "$RA_REPO" "$SRV/research-api" main
 clone "$WEBSITE_REPO" "$SRV/website" master

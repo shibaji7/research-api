@@ -115,6 +115,7 @@ jobs:
     # The server scripts on a fresh Ubuntu 24.04 machine: bootstrap as root, then deploy as `deploy`.
     runs-on: ubuntu-24.04
     needs: test
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck
@@ -128,6 +129,7 @@ jobs:
       - name: What bootstrap left behind
         run: |
           set -ex
+          cd /
           id deploy | grep -q docker
           sudo -u deploy sudo -n true
           sudo grep -qxF "$(cat "$RUNNER_TEMP/k.pub")" ~deploy/.ssh/authorized_keys
@@ -142,9 +144,11 @@ jobs:
       - name: deploy.sh (as deploy, this commit, local names)
         run: |
           set -e
-          sudo -u deploy git -c safe.directory='*' -C /srv/research-api fetch -q "$GITHUB_WORKSPACE" "$GITHUB_SHA"
-          sudo -u deploy git -C /srv/research-api checkout -q FETCH_HEAD
+          git bundle create /tmp/this.bundle HEAD && chmod 644 /tmp/this.bundle   # deploy cannot read the runner's checkout
           cd /srv/research-api
+          sudo -u deploy git fetch -q /tmp/this.bundle HEAD
+          sudo -u deploy git checkout -q FETCH_HEAD
+          test "$(git -c safe.directory='*' rev-parse HEAD)" = "$GITHUB_SHA"
           sudo -u deploy cp .env.example .env
           sudo -u deploy sed -i -e "s/^UMAMI_APP_SECRET=.*/UMAMI_APP_SECRET=$(openssl rand -hex 32)/" \
             -e "s/^UMAMI_DB_PASSWORD=.*/UMAMI_DB_PASSWORD=$(openssl rand -hex 32)/" \
