@@ -3,6 +3,7 @@
 # Run nightly by cron (installed by ops/bootstrap.sh). Restore:
 #   gunzip -c /srv/backups/umami-YYYY-MM-DD.sql.gz | docker compose exec -T umami-db psql -U umami umami
 set -euo pipefail
+trap 'echo "$(basename "$0"): failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 RA_DIR=${RA_DIR:-/srv/research-api}
 OUT=${BACKUP_DIR:-/srv/backups}

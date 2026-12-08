@@ -14,6 +14,7 @@
 #
 # Settings (environment): DEPLOY_USER (deploy), SWAP_GB (2), RA_REPO, WEBSITE_REPO, SRV (/srv)
 set -euo pipefail
+trap 'echo "$(basename "$0"): failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 DEPLOY_USER=${DEPLOY_USER:-deploy}
 SWAP_GB=${SWAP_GB:-2}
@@ -54,8 +55,11 @@ home=$(getent passwd "$DEPLOY_USER" | cut -d: -f6)
 install -d -m 700 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$home/.ssh"
 if [ -s /root/.ssh/authorized_keys ]; then
   touch "$home/.ssh/authorized_keys"
-  # add root's keys that deploy does not have yet
-  while IFS= read -r k; do [ -n "$k" ] && ! grep -qxF "$k" "$home/.ssh/authorized_keys" && echo "$k" >> "$home/.ssh/authorized_keys"; done < /root/.ssh/authorized_keys
+  # add root's keys that deploy does not have yet (skips blank lines and comments; last line may lack a newline)
+  while IFS= read -r k || [ -n "$k" ]; do
+    case "$k" in '' | '#'*) continue ;; esac
+    grep -qxF -- "$k" "$home/.ssh/authorized_keys" || printf '%s\n' "$k" >> "$home/.ssh/authorized_keys"
+  done < /root/.ssh/authorized_keys
   chown "$DEPLOY_USER:$DEPLOY_USER" "$home/.ssh/authorized_keys" && chmod 600 "$home/.ssh/authorized_keys"
 fi
 echo "$DEPLOY_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-$DEPLOY_USER" && chmod 440 "/etc/sudoers.d/90-$DEPLOY_USER"

@@ -10,6 +10,7 @@
 # Settings (environment): RA_DIR (/srv/research-api), WEBSITE_DIR (/srv/website),
 #   SKIP_PULL=1 (use the code as it is; CI), WAIT (600 s)
 set -euo pipefail
+trap 'echo "$(basename "$0"): failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 RA_DIR=${RA_DIR:-/srv/research-api}
 WEBSITE_DIR=${WEBSITE_DIR:-/srv/website}
