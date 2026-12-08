@@ -110,3 +110,55 @@ jobs:
       - name: Logs
         if: always()
         run: docker compose logs --tail 80
+
+  ops:
+    # The server scripts on a fresh Ubuntu 24.04 machine: bootstrap as root, then deploy as `deploy`.
+    runs-on: ubuntu-24.04
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck ops/*.sh
+      - name: bootstrap.sh (as root; a throwaway root key so the SSH hardening runs too)
+        run: |
+          sudo install -d -m 700 /root/.ssh
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/k"
+          sudo tee -a /root/.ssh/authorized_keys < "$RUNNER_TEMP/k.pub" > /dev/null
+          sudo bash ops/bootstrap.sh
+      - name: What bootstrap left behind
+        run: |
+          set -ex
+          id deploy | grep -q docker
+          sudo -u deploy sudo -n true
+          sudo grep -qxF "$(cat "$RUNNER_TEMP/k.pub")" ~deploy/.ssh/authorized_keys
+          sudo sshd -T | grep -qx 'permitrootlogin no'
+          sudo sshd -T | grep -qx 'passwordauthentication no'
+          sudo ufw status | grep -q 'Status: active'
+          sudo ufw status | grep -qE '^443/tcp +ALLOW'
+          swapon --show | grep -q .
+          test -f /etc/cron.d/research-backup
+          test -d /srv/website/.git && test -d /srv/research-api/.git
+          sudo bash ops/bootstrap.sh > /dev/null   # runs again without errors
+      - name: deploy.sh (as deploy, this commit, local names)
+        run: |
+          set -e
+          sudo -u deploy git -c safe.directory='*' -C /srv/research-api fetch -q "$GITHUB_WORKSPACE" "$GITHUB_SHA"
+          sudo -u deploy git -C /srv/research-api checkout -q FETCH_HEAD
+          cd /srv/research-api
+          sudo -u deploy cp .env.example .env
+          sudo -u deploy sed -i -e "s/^UMAMI_APP_SECRET=.*/UMAMI_APP_SECRET=$(openssl rand -hex 32)/" \
+            -e "s/^UMAMI_DB_PASSWORD=.*/UMAMI_DB_PASSWORD=$(openssl rand -hex 32)/" \
+            -e "s#^API_ADDR=.*#API_ADDR=http://api.localhost#" -e "s#^STATS_ADDR=.*#STATS_ADDR=http://stats.localhost#" .env
+          # deploy.sh refuses development secrets
+          sudo -u deploy cp .env .env.good && sudo -u deploy sed -i 's/^UMAMI_APP_SECRET=.*/UMAMI_APP_SECRET=/' .env
+          if sudo -u deploy env SKIP_PULL=1 ops/deploy.sh; then echo "should have refused"; exit 1; fi
+          sudo -u deploy mv .env.good .env
+          sudo -u deploy -H env SKIP_PULL=1 ops/deploy.sh
+      - name: backup-umami.sh
+        run: |
+          sudo -u deploy /srv/research-api/ops/backup-umami.sh
+          ls -l /srv/backups
+          gunzip -c /srv/backups/umami-*.sql.gz | grep -q 'CREATE TABLE'
+      - name: Logs
+        if: failure()
+        run: cd /srv/research-api && sudo docker compose logs --tail 60

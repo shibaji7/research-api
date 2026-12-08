@@ -85,7 +85,8 @@ common/            shared FastAPI pieces: provenance, Redis cache, rate limit, e
 services/xrap/     app.py, Dockerfile (XRAP pinned to a commit), tests/
 services/scubas/   app.py, Dockerfile (SCUBAS and its 1989 example data pinned to a commit), tests/
 services/geopulse/ app.py, Dockerfile (GeoPulse and its Horton benchmark pinned to a commit), tests/
-.github/workflows/ unit tests, live test, and the full stack started and checked through Caddy
+.github/workflows/ unit tests, live test, the full stack checked through Caddy, and the ops scripts on a fresh Ubuntu VM
+ops/               server runbook and scripts: bootstrap, deploy, check, backup (see ops/README.md)
 ```
 
 ## Run
@@ -108,7 +109,7 @@ docker compose up --build      # http://localhost , http://api.localhost/xrap/do
 ```
 
 On the server, a `.env` (see `.env.example`) sets the real domain names; Caddy then obtains HTTPS
-certificates itself.
+certificates itself. Setting up and updating the server: [ops/README.md](ops/README.md).
 
 ## Rules
 
