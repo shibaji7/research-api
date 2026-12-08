@@ -140,7 +140,7 @@ jobs:
           swapon --show | grep -q .
           test -f /etc/cron.d/research-backup
           test -d /srv/website/.git && test -d /srv/research-api/.git
-          sudo bash ops/bootstrap.sh > /dev/null   # runs again without errors
+          sudo bash "$GITHUB_WORKSPACE/ops/bootstrap.sh" > /dev/null   # runs again without errors
       - name: deploy.sh (as deploy, this commit, local names)
         run: |
           set -e

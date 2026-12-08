@@ -76,7 +76,14 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 AllowUsers $DEPLOY_USER
 EOF
-  sshd -t && (systemctl reload ssh 2>/dev/null || systemctl reload sshd)
+  mkdir -p /run/sshd   # sshd -t needs it; missing when sshd has not run since boot
+  if ! sshd -t; then
+    rm -f /etc/ssh/sshd_config.d/10-hardening.conf
+    echo "sshd rejected the hardening settings; removed them, SSH left as it was" >&2
+    exit 1
+  fi
+  # Ubuntu 24.04 starts sshd per connection (ssh.socket), so it may not be running to reload
+  systemctl try-reload-or-restart ssh 2>/dev/null || systemctl try-reload-or-restart sshd
   echo "From now on: ssh $DEPLOY_USER@<server>"
 else
   echo "SKIPPED: $DEPLOY_USER has no SSH key (root had none to copy). Add one, then run this script again."
