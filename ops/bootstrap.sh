@@ -10,7 +10,8 @@
 #   - SSH: keys only, no root login (only after checking `deploy` has a key, so you cannot lock yourself out)
 #   - firewall: only SSH, 80 and 443 open
 #   - installs Docker Engine + Compose from Docker's own apt repository (skipped if Docker is there)
-#   - clones research-api and the website into /srv, and a nightly backup of the analytics database
+#   - clones research-api and the website into /srv (the stack keeps no data of its own: nothing to back up
+#     except .env)
 #
 # Settings (environment): DEPLOY_USER (deploy), SWAP_GB (2), RA_REPO, WEBSITE_REPO, SRV (/srv)
 set -euo pipefail
@@ -120,7 +121,7 @@ systemctl enable --now docker >/dev/null 2>&1 || true
 usermod -aG docker "$DEPLOY_USER"
 
 say "Code in ${SRV}"
-install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$SRV/research-api" "$SRV/website" "$SRV/backups"
+install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$SRV/research-api" "$SRV/website"
 clone() { # repo dir branch
   if [ -d "$2/.git" ]; then echo "$2: already cloned"
   # from $SRV: the caller's folder (e.g. /root) is not readable by $DEPLOY_USER
@@ -129,16 +130,10 @@ clone() { # repo dir branch
 clone "$RA_REPO" "$SRV/research-api" main
 clone "$WEBSITE_REPO" "$SRV/website" master
 
-say "Nightly analytics backup (03:17 UTC, 14 days kept)"
-cat > /etc/cron.d/research-backup <<EOF
-17 3 * * * $DEPLOY_USER $SRV/research-api/ops/backup-umami.sh >> $SRV/backups/backup.log 2>&1
-EOF
-chmod 644 /etc/cron.d/research-backup
-
 say "Done"
 cat <<EOF
 Next (as $DEPLOY_USER, see ops/README.md):
   1. ssh $DEPLOY_USER@<server>
-  2. cd $SRV/research-api && cp .env.example .env && nano .env     (phase 1: api. and stats. only)
+  2. cd $SRV/research-api && cp .env.example .env && nano .env     (phase 1: api. only)
   3. ops/deploy.sh
 EOF

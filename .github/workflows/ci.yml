@@ -41,7 +41,7 @@ jobs:
         run: python -m pytest -q tests -k live
 
   stack:
-    # The whole server stack as it will run on the VPS: Caddy + website + XRAP + SCUBAS + GeoPulse + Umami + Postgres + Redis.
+    # The whole server stack as it will run on the VPS: Caddy + website + XRAP + SCUBAS + GeoPulse + Redis.
     runs-on: ubuntu-latest
     needs: test
     steps:
@@ -55,6 +55,7 @@ jobs:
         env:
           WEBSITE_DIR: ./website
           GIT_SHA: ${{ github.sha }}
+          CF_BEACON_TOKEN: 0123456789abcdef0123456789abcdef   # a dummy: checks that the loader uses it
         run: docker compose up --build -d --wait --wait-timeout 300
       - name: Smoke test through Caddy
         run: |
@@ -90,7 +91,6 @@ jobs:
           ok "http://api.localhost/geopulse/v1/benchmarks/horton2012?e_north=1"
           python3 -c "import json;j=json.load(open('/tmp/out'));d=[abs(s['difference_pct']) for s in j['substations'] if s['difference_pct'] is not None];print('Horton worst %:',max(d));assert max(d)<1"
           ok http://api.localhost/geopulse/docs
-          ok http://stats.localhost/api/heartbeat
           # contact form (test mode) and analytics loader; skipped until the website's master has them
           if grep -q 'api/contact' website/src/pages/contact.astro; then
             ok http://localhost/contact.html
@@ -101,7 +101,11 @@ jobs:
             code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://localhost' -H 'accept: application/json' -F name=CI -F email=bad http://localhost/api/contact); test "$code" = 422
             code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' -F name=CI http://localhost/api/contact); test "$code" = 403
             ok http://localhost/stats.js
-            grep -q 'analytics off' /tmp/out
+            if grep -q CF_BEACON_TOKEN website/src/pages/stats.js.ts; then
+              grep -q 'static.cloudflareinsights.com/beacon.min.js' /tmp/out && grep -q '0123456789abcdef0123456789abcdef' /tmp/out
+            else
+              grep -q 'analytics off' /tmp/out   # older website: Umami loader, unconfigured here
+            fi
             docker compose logs website | grep -q 'contact\] test mode' && ! docker compose logs website | grep -q 'Stack check from GitHub'
           else
             echo "skip: website master has no contact form yet"
@@ -138,7 +142,6 @@ jobs:
           sudo ufw status | grep -q 'Status: active'
           sudo ufw status | grep -qE '^443/tcp +ALLOW'
           swapon --show | grep -q .
-          test -f /etc/cron.d/research-backup
           test -d /srv/website/.git && test -d /srv/research-api/.git
           sudo bash "$GITHUB_WORKSPACE/ops/bootstrap.sh" > /dev/null   # runs again without errors
       - name: deploy.sh (as deploy, this commit, local names)
@@ -150,19 +153,15 @@ jobs:
           sudo -u deploy git checkout -q FETCH_HEAD
           test "$(git -c safe.directory='*' rev-parse HEAD)" = "$GITHUB_SHA"
           sudo -u deploy cp .env.example .env
-          sudo -u deploy sed -i -e "s/^UMAMI_APP_SECRET=.*/UMAMI_APP_SECRET=$(openssl rand -hex 32)/" \
-            -e "s/^UMAMI_DB_PASSWORD=.*/UMAMI_DB_PASSWORD=$(openssl rand -hex 32)/" \
-            -e "s#^API_ADDR=.*#API_ADDR=http://api.localhost#" -e "s#^STATS_ADDR=.*#STATS_ADDR=http://stats.localhost#" .env
-          # deploy.sh refuses development secrets
-          sudo -u deploy cp .env .env.good && sudo -u deploy sed -i 's/^UMAMI_APP_SECRET=.*/UMAMI_APP_SECRET=/' .env
-          if sudo -u deploy env SKIP_PULL=1 ops/deploy.sh; then echo "should have refused"; exit 1; fi
+          sudo -u deploy sed -i -e "s#^API_ADDR=.*#API_ADDR=http://api.localhost#" .env
+          # deploy.sh refuses a malformed analytics token and an incomplete live contact setup
+          sudo -u deploy cp .env .env.good
+          sudo -u deploy sed -i 's/^CF_BEACON_TOKEN=.*/CF_BEACON_TOKEN=not-a-token/' .env
+          if sudo -u deploy env SKIP_PULL=1 ops/deploy.sh; then echo "should have refused the token"; exit 1; fi
+          sudo -u deploy cp .env.good .env && sudo -u deploy sed -i 's/^CONTACT_MODE=.*/CONTACT_MODE=live/' .env
+          if sudo -u deploy env SKIP_PULL=1 ops/deploy.sh; then echo "should have refused live mode"; exit 1; fi
           sudo -u deploy mv .env.good .env
           sudo -u deploy -H env SKIP_PULL=1 ops/deploy.sh
-      - name: backup-umami.sh
-        run: |
-          sudo -u deploy /srv/research-api/ops/backup-umami.sh
-          ls -l /srv/backups
-          gunzip -c /srv/backups/umami-*.sql.gz | grep -q 'CREATE TABLE'
       - name: Logs
         if: failure()
         run: cd /srv/research-api && sudo docker compose logs --tail 60

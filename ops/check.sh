@@ -26,11 +26,11 @@ case "$mode" in
     here=$(cd "$(dirname "$0")/.." && pwd)
     env_get() { grep -E "^$1=" "$here/.env" 2>/dev/null | tail -1 | cut -d= -f2-; }
     host() { local v; v=$(env_get "$1"); v=${v:-$2}; v=${v#http://}; v=${v#https://}; echo "${v%%/*}"; }
-    api=$(host API_ADDR api.localhost); stats=$(host STATS_ADDR stats.localhost); site=$(host SITE_ADDR localhost)
+    api=$(host API_ADDR api.localhost); site=$(host SITE_ADDR localhost)
     # Real names redirect HTTP to HTTPS, so ask Caddy for HTTPS with the name resolved to this machine.
     req() { case "$1" in *localhost) echo "http://$1";; *) echo "https://$1";; esac; }
     res() { case "$1" in *localhost) ;; *) echo "--resolve $1:443:127.0.0.1";; esac; }
-    echo "Through Caddy on this machine (api=$api stats=$stats site=$site):"
+    echo "Through Caddy on this machine (api=$api site=$site):"
     # shellcheck disable=SC2046
     {
       check "api index"            "$(req "$api")/"                         $(res "$api")
@@ -38,7 +38,6 @@ case "$mode" in
       check "xrap now"             "$(req "$api")/xrap/v1/now"              $(res "$api")
       check "scubas health"        "$(req "$api")/scubas/health"            $(res "$api")
       check "geopulse health"      "$(req "$api")/geopulse/health"          $(res "$api")
-      check "umami heartbeat"      "$(req "$stats")/api/heartbeat"          $(res "$stats")
       check "website health"       "$(req "$site")/api/health.json"         $(res "$site")
       check "website /now"         "$(req "$site")/now.html"                $(res "$site")
     }
@@ -50,7 +49,6 @@ case "$mode" in
     check "xrap docs"            "https://api.$DOMAIN/xrap/docs"
     check "scubas health"        "https://api.$DOMAIN/scubas/health"
     check "geopulse health"      "https://api.$DOMAIN/geopulse/health"
-    check "umami heartbeat"      "https://stats.$DOMAIN/api/heartbeat"
     if [ "${2:-}" = site ]; then
       check "website home"       "https://$DOMAIN/"
       check "website server mode" "https://$DOMAIN/api/health.json"
@@ -60,7 +58,8 @@ case "$mode" in
       if [ "$code" = "301 https://$DOMAIN/cv.html" ]; then echo "  ok    www redirect                 $code"
       else echo "  FAIL  www redirect                 $code"; fail=$((fail + 1)); fi
     fi
-    for h in "api.$DOMAIN" "stats.$DOMAIN"; do
+    hosts="api.$DOMAIN"; [ "${2:-}" = site ] && hosts="$hosts $DOMAIN www.$DOMAIN"
+    for h in $hosts; do
       end=$(echo | openssl s_client -servername "$h" -connect "$h:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
       if [ -n "$end" ]; then echo "  cert  $h valid until $end"; else echo "  FAIL  no certificate from $h"; fail=$((fail + 1)); fi
     done

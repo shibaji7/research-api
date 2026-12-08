@@ -72,21 +72,21 @@ GeoPulse (github.com/shibaji7/geopulse) for the code.
 - **Contact form** (`/contact.html`, posts to the website's `/api/contact`): test mode by default; checks input,
   never stores or logs the message. Live when `.env` sets `CONTACT_MODE=live`, `CONTACT_TO`, `CONTACT_FROM`, a
   Resend or Postmark key, and the Cloudflare Turnstile keys. `NTFY_URL` adds a push with the topic only.
-- **Analytics** (`stats.` → Umami 3.5.0 + Postgres 16, cookie-free). Off on the website until `UMAMI_URL` and
-  `UMAMI_WEBSITE_ID` are set. **First start creates the login `admin` / `umami`: change it immediately**, then add
-  the website in the dashboard and copy its id into `UMAMI_WEBSITE_ID`.
+- **Analytics**: Cloudflare Web Analytics (cookie-free, hosted by Cloudflare, so nothing runs here). The website's
+  `/stats.js` loads Cloudflare's beacon when `CF_BEACON_TOKEN` is set; empty means analytics off. Read the numbers
+  in the Cloudflare dashboard > Analytics & Logs > Web Analytics.
 
 ## Layout
 
 ```
-compose.yml        Caddy + website + one container per service + Redis + Umami/Postgres
+compose.yml        Caddy + website + one container per service + Redis
 Caddyfile          HTTPS (on the server), routing by name, compression, security headers
 common/            shared FastAPI pieces: provenance, Redis cache, rate limit, errors
 services/xrap/     app.py, Dockerfile (XRAP pinned to a commit), tests/
 services/scubas/   app.py, Dockerfile (SCUBAS and its 1989 example data pinned to a commit), tests/
 services/geopulse/ app.py, Dockerfile (GeoPulse and its Horton benchmark pinned to a commit), tests/
 .github/workflows/ unit tests, live test, the full stack checked through Caddy, and the ops scripts on a fresh Ubuntu VM
-ops/               server runbook and scripts: bootstrap, deploy, check, backup (see ops/README.md)
+ops/               server runbook and scripts: bootstrap, deploy, check (see ops/README.md)
 ```
 
 ## Run
@@ -105,7 +105,7 @@ SCUBAS and GeoPulse tests need the model data from their repositories:
 The whole stack (needs Docker; the website repo checked out next to this one):
 
 ```bash
-docker compose up --build      # http://localhost , http://api.localhost/xrap/docs , http://stats.localhost
+docker compose up --build      # http://localhost , http://api.localhost/xrap/docs
 ```
 
 On the server, a `.env` (see `.env.example`) sets the real domain names; Caddy then obtains HTTPS

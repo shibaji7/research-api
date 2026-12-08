@@ -1,25 +1,26 @@
 # Server runbook
 
 One Hetzner server (Ubuntu 24.04, Ashburn) runs everything in `compose.yml`: Caddy (HTTPS), the website
-(Astro server), the XRAP, SCUBAS and GeoPulse APIs, Umami analytics with Postgres, and Redis.
-GitHub Pages keeps serving a static copy of the website as the fallback.
+(Astro server), the XRAP, SCUBAS and GeoPulse APIs, and Redis. The stack keeps no data of its own (Redis is
+a cache), so there is nothing to back up except `.env`. Analytics is Cloudflare Web Analytics, hosted by
+Cloudflare. GitHub Pages keeps serving a static copy of the website as the fallback.
 
 | Script | Where | What |
 |---|---|---|
-| `ops/bootstrap.sh` | new server, as root, once | packages, automatic security updates, swap, user `deploy`, SSH keys only, firewall (22/80/443), Docker, code in `/srv`, nightly backup |
+| `ops/bootstrap.sh` | new server, as root, once | packages, automatic security updates, swap, user `deploy`, SSH keys only, firewall (22/80/443), Docker, code in `/srv` |
 | `ops/deploy.sh` | server, as `deploy` | pull code, build, start, wait for healthy, check |
 | `ops/check.sh local` | server | every service through Caddy on this machine |
 | `ops/check.sh public [site]` | anywhere | real names over HTTPS, certificate dates |
-| `ops/backup-umami.sh` | server (cron 03:17 UTC) | analytics database dump, 14 days kept in `/srv/backups` |
 
 CI runs `bootstrap.sh` on a fresh GitHub Ubuntu 24.04 machine and starts the stack with `deploy.sh`
 on every push, so both scripts are exercised before they touch the real server.
 
-## Step 8: first deploy (APIs and analytics only)
+## Step 8: first deploy (APIs only)
 
-The website stays on GitHub Pages in this phase; only `api.` and `stats.` point at the server.
+The website stays on GitHub Pages in this phase; only `api.` points at the server.
 
-1. **Create the server** (Hetzner console): Ubuntu 24.04, 2 vCPU / 4 GB, Ashburn, your SSH key added.
+1. **Create the server** (Hetzner console): Ubuntu 24.04, Ashburn, your SSH key added. CPX12 (1 vCPU / 2 GB)
+   runs this stack (about 1–1.2 GB in use, plus the 2 GB swap file); CPX22 (2 vCPU / 4 GB) gives headroom.
    Note its IPv4 and IPv6 addresses.
 2. **DNS** (Cloudflare, all *DNS only*, grey cloud):
 
@@ -27,8 +28,6 @@ The website stays on GitHub Pages in this phase; only `api.` and `stats.` point 
    |---|---|---|
    | A | `api` | server IPv4 |
    | AAAA | `api` | server IPv6 |
-   | A | `stats` | server IPv4 |
-   | AAAA | `stats` | server IPv6 |
 
 3. **Bootstrap** (from your machine, in this repository):
 
@@ -42,17 +41,12 @@ The website stays on GitHub Pages in this phase; only `api.` and `stats.` point 
 
    ```bash
    cd /srv/research-api && cp .env.example .env
-   sed -i "s/^UMAMI_APP_SECRET=.*/UMAMI_APP_SECRET=$(openssl rand -hex 32)/; s/^UMAMI_DB_PASSWORD=.*/UMAMI_DB_PASSWORD=$(openssl rand -hex 32)/" .env
-   nano .env        # ACME_EMAIL (optional); leave the website lines commented
+   nano .env        # ACME_EMAIL (optional), CF_BEACON_TOKEN; leave the website lines commented
    chmod 600 .env
    ```
 
 5. **Deploy**: `ops/deploy.sh` (the first build takes several minutes). It ends with `0 failed`.
-6. **Analytics login, at once**: open `https://stats.shibajichakraborty.science`, sign in as `admin` /
-   `umami`, change the password (Settings > Profile). Then Settings > Websites > Add:
-   name "shibajichakraborty.science", domain `shibajichakraborty.science`. Copy its website ID into
-   `UMAMI_WEBSITE_ID` in `.env` and run `ops/deploy.sh` again.
-7. **Check from outside**: `ops/check.sh public` on your own machine.
+6. **Check from outside**: `ops/check.sh public` on your own machine.
 
 To look at the server-rendered website before the cut-over, tunnel to the server and use the
 `localhost` name Caddy already serves: `ssh -L 8080:localhost:80 deploy@SERVER_IP`, then open
@@ -81,7 +75,7 @@ Point the apex and `www` back to GitHub Pages; the static copy there is rebuilt 
 | AAAA | `@` | 2606:50c0:8000::153, 2606:50c0:8001::153, 2606:50c0:8002::153, 2606:50c0:8003::153 |
 | CNAME | `www` | `shibaji7.github.io` |
 
-APIs, analytics, `/now`, the flare map and the contact form are unavailable while on the copy;
+The APIs, `/now`, the flare map and the contact form are unavailable while on the copy (analytics keeps working);
 everything else works. Switch back once `ops/check.sh local` passes on the server again.
 
 ## Day to day
@@ -89,5 +83,5 @@ everything else works. Switch back once `ops/check.sh local` passes on the serve
 - Update: `ops/deploy.sh` (pulls both repositories, rebuilds what changed).
 - Logs: `cd /srv/research-api && docker compose logs --tail 100 <service>`.
 - Restart one service: `docker compose restart xrap`.
-- Restore analytics: see the comment at the top of `ops/backup-umami.sh`.
+- Analytics: Cloudflare dashboard > Analytics & Logs > Web Analytics.
 - Resize (step 11): Hetzner console > Rescale; a few minutes down; nothing to change here.

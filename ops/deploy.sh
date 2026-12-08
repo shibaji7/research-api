@@ -5,7 +5,7 @@
 #
 # Pulls research-api (main) and the website (master), builds the images on the server, starts
 # everything and waits until every container reports healthy, then checks the sites from inside.
-# Refuses to start with missing or development-only secrets in .env.
+# Refuses to start with a malformed analytics token or an incomplete live contact-form setup in .env.
 #
 # Settings (environment): RA_DIR (/srv/research-api), WEBSITE_DIR (/srv/website),
 #   SKIP_PULL=1 (use the code as it is; CI), WAIT (600 s)
@@ -24,17 +24,17 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 env_get() { { grep -E "^$1=" .env || true; } | tail -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
 
 say "Checking .env"
-for k in UMAMI_APP_SECRET UMAMI_DB_PASSWORD; do
-  v=$(env_get "$k")
-  [ -n "$v" ] || die "$k is empty (generate one: openssl rand -hex 32)"
-  [ "${#v}" -ge 32 ] || die "$k is shorter than 32 characters"
-  case "$v" in *dev-only*) die "$k still has the development value";; esac
-done
-api=$(env_get API_ADDR); stats=$(env_get STATS_ADDR); site=$(env_get SITE_ADDR)
+api=$(env_get API_ADDR); site=$(env_get SITE_ADDR)
 echo "api:   ${api:-http://api.localhost (default)}"
-echo "stats: ${stats:-http://stats.localhost (default)}"
 echo "site:  ${site:-http://localhost (default: website not public yet, phase 1)}"
-if [ -n "$api$stats$site" ] && [ -z "$(env_get ACME_EMAIL)" ]; then
+tok=$(env_get CF_BEACON_TOKEN)
+if [ -n "$tok" ]; then
+  [[ "$tok" =~ ^[0-9A-Za-z]{16,64}$ ]] || die "CF_BEACON_TOKEN should be just the token from the Cloudflare snippet (letters and digits)"
+  echo "analytics: Cloudflare Web Analytics"
+else
+  echo "analytics: off (CF_BEACON_TOKEN empty)"
+fi
+if [ -n "$api$site" ] && [ -z "$(env_get ACME_EMAIL)" ]; then
   echo "note: ACME_EMAIL is empty; Let's Encrypt works without it but cannot warn you about certificate problems"
 fi
 if [ "$(env_get CONTACT_MODE)" = live ]; then
