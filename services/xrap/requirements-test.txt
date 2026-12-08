@@ -1,0 +1,6 @@
+xrap @ https://github.com/shibaji7/XRAP/archive/3294843440dcc8a5fe5510730c36bb827f39999e.tar.gz
+fastapi==0.165.*
+uvicorn[standard]==0.56.*
+redis==8.*
+httpx
+pytest

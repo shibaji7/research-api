@@ -1,0 +1,57 @@
+# Website + research APIs on one machine.
+#   local / CI:  docker compose up --build      -> http://localhost , http://api.localhost/xrap/docs
+#   server:      .env sets SITE_ADDR, WWW_ADDR, API_ADDR, SITE_URL, ACME_EMAIL and image tags
+name: research
+services:
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE_ADDR: ${SITE_ADDR:-http://localhost}
+      WWW_ADDR: ${WWW_ADDR:-http://www.localhost}
+      API_ADDR: ${API_ADDR:-http://api.localhost}
+      SITE_URL: ${SITE_URL:-http://localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [website, xrap]
+
+  website:
+    image: ${WEBSITE_IMAGE:-ghcr.io/shibaji7/website:latest}
+    build:
+      context: ${WEBSITE_DIR:-../chakraborty.website}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
+
+  xrap:
+    image: ${XRAP_IMAGE:-ghcr.io/shibaji7/research-api-xrap:latest}
+    build:
+      context: .
+      dockerfile: services/xrap/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-60}
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 1g
+    cpus: 1.5
+    depends_on: [redis]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    read_only: true
+    mem_limit: 192m
+
+volumes:
+  caddy_data:
+  caddy_config:

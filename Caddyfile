@@ -1,0 +1,51 @@
+# One Caddy in front of everything. Addresses come from the environment:
+#   local / CI : defaults below (plain HTTP on *.localhost)
+#   server     : SITE_ADDR=shibajichakraborty.science  WWW_ADDR=www.shibajichakraborty.science
+#                API_ADDR=api.shibajichakraborty.science   (Caddy then gets HTTPS certificates itself)
+{
+	email {$ACME_EMAIL:admin@localhost}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	request_body {
+		max_size 2MB
+	}
+}
+
+{$SITE_ADDR:http://localhost} {
+	import common
+	reverse_proxy website:4321 {
+		transport http {
+			read_timeout 30s
+		}
+	}
+}
+
+{$WWW_ADDR:http://www.localhost} {
+	redir {$SITE_URL:http://localhost}{uri} permanent
+}
+
+{$API_ADDR:http://api.localhost} {
+	import common
+	handle /xrap/* {
+		reverse_proxy xrap:8000 {
+			transport http {
+				read_timeout 60s
+			}
+		}
+	}
+	handle /xrap {
+		reverse_proxy xrap:8000
+	}
+	handle {
+		header Content-Type application/json
+		respond `{"services":{"xrap":"/xrap/docs"},"source":"https://github.com/shibaji7/research-api","note":"Free to use, rate-limited. Every response names the code and data it came from."}` 200
+	}
+}

@@ -1,0 +1,65 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        env:
+          SETUPTOOLS_SCM_PRETEND_VERSION_FOR_XRAP: "0.1+g3294843"
+        run: pip install -r services/xrap/requirements-test.txt
+      - name: Unit tests (GOES replaced by a synthetic series)
+        working-directory: services/xrap
+        run: python -m pytest -q tests
+      - name: Live test (real SWPC feed)
+        working-directory: services/xrap
+        env:
+          RUN_LIVE: "1"
+        run: python -m pytest -q tests -k live
+
+  stack:
+    # The whole server stack as it will run on the VPS: Caddy + website + XRAP + Redis.
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: shibaji7/shibaji7.github.io
+          ref: master
+          path: website
+      - name: Build and start
+        env:
+          WEBSITE_DIR: ./website
+          GIT_SHA: ${{ github.sha }}
+        run: docker compose up --build -d --wait --wait-timeout 300
+      - name: Smoke test through Caddy
+        run: |
+          set -e
+          ok() { code=$(curl -s -o /tmp/out -w '%{http_code}' "$@"); echo "$code $*"; test "$code" = 200; }
+          ok http://localhost/
+          ok http://localhost/publications.html
+          ok http://localhost/api/health.json
+          grep -q '"mode":"server"' /tmp/out
+          ok http://api.localhost/
+          ok http://api.localhost/xrap/health
+          grep -q '"store":"redis"' /tmp/out
+          ok http://api.localhost/xrap/docs
+          ok "http://api.localhost/xrap/v1/now"
+          python3 -c "import json;j=json.load(open('/tmp/out'));print('now:',j['goes']['class'],'max',j['max_db'],'dB');assert j['provenance']['package']=='xrap'"
+          ok "http://api.localhost/xrap/v1/absorption?time=2017-09-06T12:02Z&lat=20&lon=30&freq=10"
+          python3 -c "import json;j=json.load(open('/tmp/out'));print('2017-09-06:',j['goes']['class'],j['absorption_db'],'dB');assert j['absorption_db']>10"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "http://api.localhost/xrap/v1/absorption?time=2017-09-06T12:02Z&lat=99&lon=0"); test "$code" = 422
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://www.localhost/cv.html); test "$code" = 308
+      - name: Logs
+        if: always()
+        run: docker compose logs --tail 80
