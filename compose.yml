@@ -58,7 +58,7 @@ services:
     read_only: true
     tmpfs: [/tmp]
     mem_limit: 1g
-    cpus: 1.5
+    cpus: 1.0   # Docker refuses more than the machine has (the server has 1 vCPU)
     depends_on: [redis]
 
   scubas:
