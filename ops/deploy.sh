@@ -72,6 +72,7 @@ say "Checking from inside the server"
 # The flare map needs a day of NOAA archive data per date (a download of several seconds on this
 # server). Open the page's example links once, so their days sit in the cache before anyone clicks.
 say "Warming the flare-map examples"
+# shellcheck disable=SC2016  # the \${...} below are JavaScript template strings
 timeout 300 docker compose exec -T website node -e '
 const base = "http://127.0.0.1:4321", page = "/explore/flare-map.html";
 (async () => {
