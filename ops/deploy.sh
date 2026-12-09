@@ -49,6 +49,9 @@ if [ "${SKIP_PULL:-}" != 1 ]; then
   say "Updating code"
   git -C "$RA_DIR" pull -q --ff-only
   git -C "$WEBSITE_DIR" fetch -q origin master && git -C "$WEBSITE_DIR" checkout -q master && git -C "$WEBSITE_DIR" merge -q --ff-only origin/master
+  # bash keeps reading the copy of this script it opened, so a pull that changed it would leave
+  # the old steps running: start again with the new one (the lock stays held through exec).
+  SKIP_PULL=1 DEPLOY_LOCK_HELD=1 exec "$RA_DIR/ops/deploy.sh"
 fi
 echo "research-api $(git -C "$RA_DIR" log -1 --format='%h %s')"
 echo "website      $(git -C "$WEBSITE_DIR" log -1 --format='%h %s')"
