@@ -64,6 +64,8 @@ jobs:
           ok() { code=$(curl -s -o /tmp/out -w '%{http_code}' "$@"); echo "$code $*"; test "$code" = 200; }
           ok http://localhost/
           ok http://localhost/publications.html
+          ok http://localhost/blog   # section pages without .html, as the sitemap lists them
+          ok http://localhost/research/
           ok http://localhost/api/health.json
           grep -q '"mode":"server"' /tmp/out
           ok http://api.localhost/
