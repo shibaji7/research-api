@@ -65,6 +65,12 @@ docker compose up -d --remove-orphans --wait --wait-timeout "$WAIT" || {
   docker compose logs --tail 40
   die "some containers did not become healthy"
 }
+# Caddyfile is mounted as a single file: after a pull that changed it, Caddy still sees the old
+# copy until it restarts (and compose does not recreate it for that), so restart it then.
+if [ "$(docker compose exec -T caddy cat /etc/caddy/Caddyfile | sha256sum)" != "$(sha256sum < Caddyfile)" ]; then
+  echo "Caddyfile changed: restarting caddy"
+  docker compose restart caddy
+fi
 docker compose ps --format 'table {{.Service}}\t{{.Status}}'
 docker image prune -f >/dev/null
 docker builder prune -f --filter until=168h >/dev/null   # build cache older than a week
