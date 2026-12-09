@@ -5,7 +5,7 @@
 #
 # Pulls research-api (main) and the website (master), builds the images on the server, starts
 # everything and waits until every container reports healthy, then checks the sites from inside.
-# Refuses to start with a malformed analytics token or an incomplete live contact-form setup in .env.
+# Refuses to start with a malformed analytics token in .env.
 #
 # Settings (environment): RA_DIR (/srv/research-api), WEBSITE_DIR (/srv/website),
 #   SKIP_PULL=1 (use the code as it is; CI), WAIT (600 s)
@@ -39,10 +39,6 @@ if [ -n "$tok" ]; then
   echo "analytics: Cloudflare Web Analytics"
 else
   echo "analytics: off (CF_BEACON_TOKEN empty)"
-fi
-if [ "$(env_get CONTACT_MODE)" = live ]; then
-  for k in CONTACT_TO CONTACT_FROM TURNSTILE_SITEKEY TURNSTILE_SECRET; do [ -n "$(env_get "$k")" ] || die "CONTACT_MODE=live needs $k"; done
-  [ -n "$(env_get RESEND_API_KEY)$(env_get POSTMARK_TOKEN)" ] || die "CONTACT_MODE=live needs RESEND_API_KEY or POSTMARK_TOKEN"
 fi
 
 if [ "${SKIP_PULL:-}" != 1 ]; then

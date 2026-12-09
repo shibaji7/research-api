@@ -51,8 +51,7 @@ The website stays on GitHub Pages in this phase; only `api.` points at the serve
 
 To look at the server-rendered website before the cut-over: add DNS `preview` A/AAAA (DNS only), set
 `PREVIEW_ADDR`, `PREVIEW_USER`, `PREVIEW_HASH` in `.env` (see `.env.example`) and run `ops/deploy.sh`; then open
-`https://preview.shibajichakraborty.science` (password-protected, not indexed). The contact form refuses posts
-from this address on purpose (it only accepts its own site). Or, from a machine with the SSH key:
+`https://preview.shibajichakraborty.science` (password-protected, not indexed). Or, from a machine with the SSH key:
 `ssh -L 8080:localhost:80 deploy@SERVER_IP` and `http://localhost:8080`.
 
 ## Step 9: cut-over (website to the server)
@@ -64,9 +63,6 @@ from this address on purpose (it only accepts its own site). Or, from a machine 
    `shibaji7.github.io` into A/AAAA records for the server. Write the old values down (below).
 3. Wait a few minutes, then `ops/check.sh public site`. Open a few old URLs (`/publications.html`,
    `/blog/solar-burps.html`, a paper page) and one LinkedIn link.
-4. Contact form live, when the accounts exist: set `CONTACT_MODE=live`, `CONTACT_TO`, `CONTACT_FROM`,
-   `RESEND_API_KEY` or `POSTMARK_TOKEN`, `TURNSTILE_SITEKEY`, `TURNSTILE_SECRET`; `ops/deploy.sh`;
-   send yourself one message.
 
 ## Failover (server down)
 
@@ -78,7 +74,7 @@ Point the apex and `www` back to GitHub Pages; the static copy there is rebuilt 
 | AAAA | `@` | 2606:50c0:8000::153, 2606:50c0:8001::153, 2606:50c0:8002::153, 2606:50c0:8003::153 |
 | CNAME | `www` | `shibaji7.github.io` |
 
-The APIs, `/now`, the flare map and the contact form are unavailable while on the copy (analytics keeps working);
+The APIs, `/now` and the flare map are unavailable while on the copy (analytics keeps working);
 everything else works. Switch back once `ops/check.sh local` passes on the server again.
 
 ## Day to day

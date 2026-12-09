@@ -69,9 +69,7 @@ GeoPulse (github.com/shibaji7/geopulse) for the code.
 
 ## Website extras on the same server
 
-- **Contact form** (`/contact.html`, posts to the website's `/api/contact`): test mode by default; checks input,
-  never stores or logs the message. Live when `.env` sets `CONTACT_MODE=live`, `CONTACT_TO`, `CONTACT_FROM`, a
-  Resend or Postmark key, and the Cloudflare Turnstile keys. `NTFY_URL` adds a push with the topic only.
+- **Contact**: `/contact.html` shows an email address (encoded in the page, decoded in the browser); no form.
 - **Analytics**: Cloudflare Web Analytics (cookie-free, hosted by Cloudflare, so nothing runs here). The website's
   `/stats.js` loads Cloudflare's beacon when `CF_BEACON_TOKEN` is set; empty means analytics off. Read the numbers
   in the Cloudflare dashboard > Analytics & Logs > Web Analytics.

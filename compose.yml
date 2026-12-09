@@ -32,15 +32,6 @@ services:
       API_XRAP: http://xrap:8000
       API_SCUBAS: http://scubas:8000
       API_GEOPULSE: http://geopulse:8000
-      # contact form (test mode unless CONTACT_MODE=live and the keys below are set)
-      CONTACT_MODE: ${CONTACT_MODE:-test}
-      CONTACT_TO: ${CONTACT_TO:-}
-      CONTACT_FROM: ${CONTACT_FROM:-}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      POSTMARK_TOKEN: ${POSTMARK_TOKEN:-}
-      TURNSTILE_SITEKEY: ${TURNSTILE_SITEKEY:-}
-      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
-      NTFY_URL: ${NTFY_URL:-}
       # analytics: Cloudflare Web Analytics (cookie-free, hosted by Cloudflare); off while empty
       CF_BEACON_TOKEN: ${CF_BEACON_TOKEN:-}
     read_only: true
