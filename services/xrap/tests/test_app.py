@@ -112,3 +112,41 @@ def test_live_now(monkeypatch):
     store.clear()
     j = TestClient(svc.app).get("/xrap/v1/now").json()
     assert j["goes"]["class"] and len(j["lat"]) == 46
+
+
+def test_archive_fetched_once_per_day(client):
+    # the flare-map page asks for the map (±5 min) and the curve (±3 h) of one day: one download
+    client.get("/xrap/v1/map", params={"time": "2017-09-06T12:02Z", "res": 4})
+    client.get("/xrap/v1/timeseries", params={"start": "2017-09-06T09:02Z", "end": "2017-09-06T15:02Z", "lat": 0, "lon": 0})
+    assert client.calls == ["sunpy"]
+    # a window over midnight needs both days
+    r = client.get("/xrap/v1/timeseries", params={"start": "2017-09-06T22:00Z", "end": "2017-09-07T02:00Z", "lat": 0, "lon": 0})
+    assert r.status_code == 200 and len(r.json()["time"]) == 241
+    assert client.calls == ["sunpy", "sunpy"]
+
+
+def test_broken_download_is_retried(client, monkeypatch, tmp_path):
+    (tmp_path / "sci_xrsf-l2-avg1m_g16_d20170906_v2-2-2.nc").write_bytes(b"half a file")
+    (tmp_path / "sci_xrsf-l2-avg1m_g16_d20170905_v2-2-2.nc").write_bytes(b"other day")
+    monkeypatch.setenv("XRAP_CACHE", str(tmp_path))
+    tries = []
+
+    def flaky(*a, **k):
+        tries.append(1)
+        if len(tries) == 1:
+            raise RuntimeError("Could not find any timeseries sources to parse")
+        return fake_goes(*a, **k)
+
+    monkeypatch.setattr(svc.xrap, "fetch_goes_xrs", flaky)
+    r = client.get("/xrap/v1/absorption", params={"time": "2017-09-06T12:02Z", "lat": 20, "lon": 30})
+    assert r.status_code == 200 and len(tries) == 2
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["sci_xrsf-l2-avg1m_g16_d20170905_v2-2-2.nc"]
+
+
+def test_archive_gap_is_404(client, monkeypatch):
+    def gap(*a, **k):
+        raise ValueError("no GOES/XRS avg1m data for 1970-01-01 00:00..1970-01-01 23:59")
+
+    monkeypatch.setattr(svc.xrap, "fetch_goes_xrs", gap)
+    r = client.get("/xrap/v1/absorption", params={"time": "1970-01-01T12:00Z", "lat": 0, "lon": 0})
+    assert r.status_code == 404

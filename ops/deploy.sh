@@ -68,5 +68,19 @@ docker builder prune -f --filter until=168h >/dev/null   # build cache older tha
 
 say "Checking from inside the server"
 "$RA_DIR/ops/check.sh" local
+
+# The flare map needs a day of NOAA archive data per date (a download of several seconds on this
+# server). Open the page's example links once, so their days sit in the cache before anyone clicks.
+say "Warming the flare-map examples"
+timeout 300 docker compose exec -T website node -e '
+const base = "http://127.0.0.1:4321", page = "/explore/flare-map.html";
+(async () => {
+  const html = await (await fetch(base + page)).text();
+  const links = [...new Set([...html.matchAll(/href="(\/explore\/flare-map\.html\?time=[^"]+)"/g)].map(m => m[1].replaceAll("&amp;", "&")))];
+  for (const l of links) {
+    const t0 = Date.now(), r = await fetch(base + l).catch(e => ({ status: e.name }));
+    console.log(`${r.status}  ${((Date.now() - t0) / 1000).toFixed(1)} s  ${l}`);
+  }
+})();' || echo "(warm-up did not finish; not fatal, the first visitor will wait instead)"
 echo
 echo "Deployed. From outside: ops/check.sh public   (on any machine with this repository)"

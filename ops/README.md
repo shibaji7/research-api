@@ -8,7 +8,7 @@ Cloudflare. GitHub Pages keeps serving a static copy of the website as the fallb
 | Script | Where | What |
 |---|---|---|
 | `ops/bootstrap.sh` | new server, as root, once | packages, automatic security updates, swap, user `deploy`, SSH keys only, firewall (22/80/443), Docker, code in `/srv`, autodeploy cron |
-| `ops/deploy.sh` | server, as `deploy` | pull code, build, start, wait for healthy, check |
+| `ops/deploy.sh` | server, as `deploy` | pull code, build, start, wait for healthy, check, warm the flare-map examples |
 | `ops/autodeploy.sh` | server, cron every 5 min | runs `deploy.sh` when GitHub has new commits (merged articles go live on their own); log: `journalctl -t autodeploy` |
 | `ops/check.sh local` | server | every service through Caddy on this machine |
 | `ops/check.sh public [site]` | anywhere | real names over HTTPS, certificate dates |

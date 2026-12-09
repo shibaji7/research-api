@@ -9,6 +9,8 @@ before that. Nothing here re-implements the model.
 
 from __future__ import annotations
 
+import fcntl
+import json
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -20,7 +22,7 @@ import xarray as xr
 from fastapi import FastAPI, HTTPException, Query
 
 import xrap
-from research_api_common import UpstreamError, cached, clean, install, provenance
+from research_api_common import UpstreamError, cached, clean, install, provenance, store
 
 SERVICE = "xrap"
 CITE = "Fiori, R. A. D., Chakraborty, S., & Nikitina, L. (2022). JASTP. doi:10.1016/j.jastp.2022.105843"
@@ -29,6 +31,9 @@ log = logging.getLogger("uvicorn.error")
 RECENT = timedelta(days=6, hours=20)  # SWPC JSON feeds cover the last 7 days
 MAX_WINDOW = timedelta(days=3)
 NEAREST = timedelta(minutes=5)
+DAY_TTL = 7 * 86400   # archive days do not change
+EMPTY_TTL = 3600      # a day with no archive data yet may be filled later
+LOCKS = "/tmp/xrap-locks"
 
 app = FastAPI(
     title="XRAP: flare HF absorption",
@@ -72,35 +77,95 @@ def flare_class(flux: float | None) -> str | None:
     return None
 
 
+def _rows(ds, start=None, end=None) -> dict:
+    t = pd.to_datetime(ds["time"].values, utc=True)
+    b = ds["xrsb"].values.astype(float)
+    keep = np.ones(len(t), bool) if start is None else (t >= start) & (t <= end)
+    return {"t": [x.isoformat() for x in t[keep]], "b": clean([float(v) for v in b[keep]]),
+            "satellite": str(ds.attrs.get("satellite", ""))}
+
+
+def _drop_cached_files(day: pd.Timestamp) -> None:
+    """Delete this day's downloaded archive files, e.g. one left half-written by a timed-out download."""
+    root = os.environ.get("XRAP_CACHE")
+    if not root or not os.path.isdir(root):
+        return
+    tag = f"_d{day:%Y%m%d}"
+    for f in os.listdir(root):
+        if tag in f:
+            try:
+                os.remove(os.path.join(root, f))
+            except OSError:
+                pass
+
+
+def goes_day(day: pd.Timestamp) -> dict:
+    """One UTC day of NOAA science GOES/XRS data, downloaded once and cached.
+
+    Every archive request is split into whole days, so the map (±5 min) and the time series (±3 h)
+    of one page share a single download. A per-day file lock stops the two uvicorn workers from
+    downloading the same file at once (one used to read the other's half-written file), and a
+    file that fails to read is deleted and fetched again once."""
+    key = f"goes:sunpy:day:{day:%Y-%m-%d}"
+    hit = store.get(key)
+    if hit is not None:
+        return json.loads(hit)
+    os.makedirs(LOCKS, exist_ok=True)
+    with open(os.path.join(LOCKS, f"{day:%Y%m%d}.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # released when the file closes
+        hit = store.get(key)  # the other worker may have just fetched it
+        if hit is not None:
+            return json.loads(hit)
+        end = day + pd.Timedelta(days=1) - pd.Timedelta(seconds=1)
+        for attempt in (1, 2):
+            try:
+                ds = xrap.fetch_goes_xrs(day.to_pydatetime(), end.to_pydatetime(), source="sunpy")
+                data = _rows(ds, day, end)  # only this day, so days never overlap
+                break
+            except Exception as e:
+                if isinstance(e, ValueError) and "no GOES/XRS" in str(e):  # XRAP: an archive gap
+                    log.warning("No GOES archive data for %s: %r", day.date(), e)
+                    data = {"t": [], "b": [], "satellite": ""}
+                    break
+                # network, SunPy search errors, an unreadable (half-written) file
+                log.warning("GOES fetch failed (sunpy, %s, attempt %d): %r", day.date(), attempt, e)
+                _drop_cached_files(day)
+                if attempt == 2:
+                    raise UpstreamError(f"GOES/XRS data could not be fetched ({type(e).__name__}).") from e
+        store.set(key, json.dumps(data, separators=(",", ":")), DAY_TTL if data["t"] else EMPTY_TTL)
+        return data
+
+
 def goes_series(start: pd.Timestamp, end: pd.Timestamp) -> dict:
     """GOES/XRS long channel (flare-class scale) on [start, end], cached.
 
     Last ~7 days: SWPC JSON (xrap source "noaa_json"). Earlier: NOAA science data via SunPy,
-    put on the flare-class scale by XRAP (flare_scale=True)."""
+    put on the flare-class scale by XRAP (flare_scale=True), fetched by whole UTC day."""
     end = min(end, now())
     if end <= start:
         raise HTTPException(422, "The time window is empty or in the future.")
-    recent = start >= now() - RECENT
-    src = "noaa_json" if recent else "sunpy"
-    key = f"goes:{src}:{start.floor('min').isoformat()}:{end.ceil('min').isoformat()}"
+    lo, hi = start.floor("min"), end.ceil("min")
+    if start < now() - RECENT:
+        days = [goes_day(d) for d in pd.date_range(lo.floor("D"), hi.floor("D"), freq="D")]
+        t = [x for d in days for x in d["t"]]
+        b = [x for d in days for x in d["b"]]
+        ts = pd.to_datetime(t, utc=True)
+        keep = (ts >= lo) & (ts <= hi) if len(t) else []
+        sats = list(dict.fromkeys(d["satellite"] for d in days if d["satellite"]))
+        data = {"t": [x for x, k in zip(t, keep) if k], "b": [x for x, k in zip(b, keep) if k],
+                "satellite": "/".join(sats), "source": "sunpy"}
+    else:
+        src = "noaa_json"
 
-    def fetch() -> dict:
-        try:
-            ds = xrap.fetch_goes_xrs(start.to_pydatetime(), end.to_pydatetime(), source=src)
-        except Exception as e:  # network, archive gaps, SunPy search errors
-            log.warning("GOES fetch failed (%s, %s to %s): %r", src, start, end, e)
-            raise UpstreamError(f"GOES/XRS data could not be fetched ({type(e).__name__}).") from e
-        t = pd.to_datetime(ds["time"].values, utc=True)
-        b = ds["xrsb"].values.astype(float)
-        keep = (t >= start.floor("min")) & (t <= end.ceil("min"))
-        return {
-            "t": [x.isoformat() for x in t[keep]],
-            "b": clean([float(v) for v in b[keep]]),
-            "satellite": str(ds.attrs.get("satellite", "")),
-            "source": src,
-        }
+        def fetch() -> dict:
+            try:
+                ds = xrap.fetch_goes_xrs(start.to_pydatetime(), end.to_pydatetime(), source=src)
+            except Exception as e:  # network, feed outages
+                log.warning("GOES fetch failed (%s, %s to %s): %r", src, start, end, e)
+                raise UpstreamError(f"GOES/XRS data could not be fetched ({type(e).__name__}).") from e
+            return {**_rows(ds, lo, hi), "source": src}
 
-    data = cached(key, 60 if recent else 7 * 86400, fetch)
+        data = cached(f"goes:{src}:{lo.isoformat()}:{hi.isoformat()}", 60, fetch)
     if not data["t"]:
         raise UpstreamError("No GOES/XRS data for that time.", status=404, code="no_data")
     return data
