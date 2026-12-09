@@ -21,7 +21,9 @@ import pandas as pd
 import xarray as xr
 from fastapi import FastAPI, HTTPException, Query
 
+import requests
 import xrap
+import xrap.goes
 from research_api_common import UpstreamError, cached, clean, install, provenance, store
 
 SERVICE = "xrap"
@@ -54,6 +56,25 @@ Freq = Query(10.0, ge=2.0, le=30.0, description="HF frequency in MHz (2-30)")
 Lat = Query(..., ge=-90, le=90, description="Latitude in degrees")
 Lon = Query(..., ge=-180, le=360, description="Longitude in degrees, east-positive")
 ModelQ = Query("xrap", description="`xrap` (default) or `drap2` (NOAA D-RAP2 formulation in XRAP)")
+
+
+# NOAA's CDN sometimes serves a cut-off gzip copy of a SWPC JSON feed (seen 2026-12-09: the 1-day
+# X-ray feed two bytes short, for minutes at a time) while the uncompressed file is whole. When the
+# JSON does not parse, fetch the same URL once more uncompressed.
+_xrap_get_json = xrap.goes._get_json
+
+
+def _get_json(url: str):
+    try:
+        return _xrap_get_json(url)
+    except ValueError as e:  # requests' JSONDecodeError
+        log.warning("SWPC JSON unreadable (%r); fetching %s uncompressed", e, url)
+        r = requests.get(url, timeout=60, headers={"Accept-Encoding": "identity"})
+        r.raise_for_status()
+        return r.json()
+
+
+xrap.goes._get_json = _get_json
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────

@@ -150,3 +150,26 @@ def test_archive_gap_is_404(client, monkeypatch):
     monkeypatch.setattr(svc.xrap, "fetch_goes_xrs", gap)
     r = client.get("/xrap/v1/absorption", params={"time": "1970-01-01T12:00Z", "lat": 0, "lon": 0})
     assert r.status_code == 404
+
+
+def test_swpc_json_cut_off_is_refetched_uncompressed(monkeypatch):
+    def cut_off(url):
+        raise ValueError("Expecting ',' delimiter: line 1 column 654646 (char 654645)")
+
+    class Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return [{"ok": 1}]
+
+    seen = {}
+
+    def get(url, timeout, headers):
+        seen.update(url=url, headers=headers)
+        return Resp()
+
+    monkeypatch.setattr(svc, "_xrap_get_json", cut_off)
+    monkeypatch.setattr(svc.requests, "get", get)
+    assert xrap.goes._get_json("https://example.org/x.json") == [{"ok": 1}]
+    assert seen["headers"] == {"Accept-Encoding": "identity"}
