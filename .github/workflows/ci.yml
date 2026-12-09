@@ -56,7 +56,6 @@ jobs:
           WEBSITE_DIR: ./website
           GIT_SHA: ${{ github.sha }}
           CF_BEACON_TOKEN: 0123456789abcdef0123456789abcdef   # a dummy: checks that the loader uses it
-          PREVIEW_HASH: JDJhJDE0JDFMLnUzYUFRYzJLR29rOTVFeFcwbWVEMkxrbUxKWDJ5YUluRjZOWUluNU13ekxSdnBEN0oy   # password ci-preview-only
         run: docker compose up --build -d --wait --wait-timeout 300
       - name: Smoke test through Caddy
         run: |
@@ -104,11 +103,6 @@ jobs:
             grep -q 'analytics off' /tmp/out   # older website: Umami loader, unconfigured here
           fi
           code=$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" http://www.localhost/cv.html); echo "www -> $code"; test "$code" = "301 http://localhost/cv.html"
-          # preview site: password required, not indexed
-          code=$(curl -s -o /dev/null -w '%{http_code}' http://preview.localhost/); echo "preview, no password -> $code"; test "$code" = 401
-          code=$(curl -s -o /dev/null -w '%{http_code}' -u preview:wrong http://preview.localhost/); test "$code" = 401
-          ok -u preview:ci-preview-only http://preview.localhost/publications.html
-          curl -s -D - -o /dev/null -u preview:ci-preview-only http://preview.localhost/ | grep -qi '^x-robots-tag: noindex'
       - name: Logs
         if: always()
         run: docker compose logs --tail 80

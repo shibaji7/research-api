@@ -49,14 +49,13 @@ The website stays on GitHub Pages in this phase; only `api.` points at the serve
 5. **Deploy**: `ops/deploy.sh` (the first build takes several minutes). It ends with `0 failed`.
 6. **Check from outside**: `ops/check.sh public` on your own machine.
 
-To look at the server-rendered website before the cut-over: add DNS `preview` A/AAAA (DNS only), set
-`PREVIEW_ADDR`, `PREVIEW_USER`, `PREVIEW_HASH` in `.env` (see `.env.example`) and run `ops/deploy.sh`; then open
-`https://preview.shibajichakraborty.science` (password-protected, not indexed). Or, from a machine with the SSH key:
-`ssh -L 8080:localhost:80 deploy@SERVER_IP` and `http://localhost:8080`.
+To look at the server-rendered website without going through DNS, from a machine with the SSH key:
+`ssh -L 8080:localhost:80 deploy@SERVER_IP` and `http://localhost:8080`. (The password-protected `preview.` site
+used before the cut-over was removed on 2026-12-09.)
 
 ## Step 9: cut-over (website to the server)
 
-1. In `.env`, uncomment `SITE_ADDR`, `WWW_ADDR` and `SITE_URL`, delete the `PREVIEW_*` lines; run `ops/deploy.sh`.
+1. In `.env`, uncomment `SITE_ADDR`, `WWW_ADDR` and `SITE_URL`; run `ops/deploy.sh`.
    Caddy cannot get certificates for these names until DNS points here, so do step 2 straight after.
 2. Cloudflare (DNS only): replace the four GitHub A records and four AAAA records on the apex
    with one A (server IPv4) and one AAAA (server IPv6); change `www` from a CNAME to
