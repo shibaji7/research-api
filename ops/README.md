@@ -76,6 +76,20 @@ Point the apex and `www` back to GitHub Pages; the static copy there is rebuilt 
 The APIs, `/now` and the flare map are unavailable while on the copy (analytics keeps working);
 everything else works. Switch back once `ops/check.sh local` passes on the server again.
 
+## Uptime alerts
+
+`.github/workflows/uptime.yml` runs `ops/check.sh public site` from GitHub every 10 minutes: website, APIs, `www`
+redirect, certificates (fails under 14 days left, which means renewal is failing) and the GitHub Pages copy used
+for failover. A failure is retried once after 90 s. It pushes to the phone through ntfy (repository secret
+`NTFY_TOPIC`, the SciComm Studio topic) only when the state changes: once when something breaks, once when fixed.
+Test push: Actions > uptime > Run workflow > "Send a test push". GitHub runs scheduled jobs a few minutes late at
+busy times, and pauses them after 60 days without a commit to the repository (re-enable on the Actions tab).
+
+Failover test, 2026-12-10, without touching DNS: GitHub Pages answers for the domain with a valid certificate
+(`curl --resolve shibajichakraborty.science:443:185.199.108.153 https://shibajichakraborty.science/publications.html`
+→ 200); the uptime check repeats this every run. GitHub renews that certificate only while DNS points to Pages, so
+after a switch it may take up to an hour for HTTPS on the copy to be renewed if it has lapsed by then.
+
 ## Day to day
 
 - Update: automatic within 5 minutes of a push to either repository (`journalctl -t autodeploy`); by hand:

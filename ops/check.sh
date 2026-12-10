@@ -3,6 +3,7 @@
 #
 #   ops/check.sh local            on the server: through Caddy on port 80 (Host headers), no DNS or HTTPS needed
 #   ops/check.sh public [site]    from anywhere: real names over HTTPS (site check only after the cut-over)
+#                                 (run every 10 minutes by .github/workflows/uptime.yml)
 #
 # Exit code is the number of failed checks.
 set -uo pipefail
@@ -58,10 +59,18 @@ case "$mode" in
       if [ "$code" = "301 https://$DOMAIN/cv.html" ]; then echo "  ok    www redirect                 $code"
       else echo "  FAIL  www redirect                 $code"; fail=$((fail + 1)); fi
     fi
+    if [ "${2:-}" = site ]; then
+      # Failover copy: GitHub Pages must still answer for the domain (ops/README.md, "Failover").
+      check "fallback (GitHub Pages)" "https://$DOMAIN/publications.html" --resolve "$DOMAIN:443:185.199.108.153"
+    fi
     hosts="api.$DOMAIN"; [ "${2:-}" = site ] && hosts="$hosts $DOMAIN www.$DOMAIN"
     for h in $hosts; do
       end=$(echo | openssl s_client -servername "$h" -connect "$h:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
-      if [ -n "$end" ]; then echo "  cert  $h valid until $end"; else echo "  FAIL  no certificate from $h"; fail=$((fail + 1)); fi
+      if [ -z "$end" ]; then echo "  FAIL  no certificate from $h"; fail=$((fail + 1)); continue; fi
+      days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+      # Caddy renews about 30 days before expiry, so under 14 days means renewal is failing.
+      if [ "$days" -ge 14 ]; then echo "  cert  $h valid until $end ($days days)"
+      else echo "  FAIL  cert $h expires in $days days ($end): renewal is failing"; fail=$((fail + 1)); fi
     done
     ;;
   *) echo "usage: $0 local | public [site]"; exit 2 ;;
