@@ -12,7 +12,8 @@ paper to cite. Nothing here re-implements a model; each service calls the publis
 | XRAP: solar-flare HF absorption | `/xrap/v1/` ([docs](https://api.shibajichakraborty.science/xrap/docs)) | [XRAP](https://github.com/shibaji7/XRAP) | built |
 | SCUBAS: submarine-cable voltage | `/scubas/v1/` ([docs](https://api.shibajichakraborty.science/scubas/docs)) | [SCUBAS](https://github.com/shibaji7/SCUBAS) | built |
 | GeoPulse: Earth conductivity and grid GIC | `/geopulse/v1/` ([docs](https://api.shibajichakraborty.science/geopulse/docs)) | [GeoPulse](https://github.com/shibaji7/geopulse) | built |
-| raidpy, TRACE | | | 2027 |
+| skymamba: HF rays in 1-D and 2-D | `/skymamba/v1/` ([docs](https://api.shibajichakraborty.science/skymamba/docs)) | [skymamba](https://github.com/shibaji7/skymamba) | built |
+| raidpy | | | 2027 |
 
 ## XRAP endpoints
 
@@ -67,6 +68,24 @@ magnetometer data. GeoPulse pinned to commit `d0d5546` (0.3.0a3).
 Cite: Horton, R., et al. (2012), IEEE Trans. Power Delivery, 27(4), 2368-2373, doi:10.1109/TPWRD.2012.2206407, for the benchmark;
 GeoPulse (github.com/shibaji7/geopulse) for the code.
 
+## skymamba endpoints
+
+| Endpoint | What it returns |
+|---|---|
+| `GET /skymamba/v1/vertical?lat=&lon=&time=&f107=&fmin=&fmax=&df=` | 1-D: O and X ionogram (virtual and true height), critical frequencies, density profile |
+| `GET /skymamba/v1/rays2d?freq=&azimuth=&elev_min=&elev_max=&elev_step=&lat=&lon=&time=&f107=` | 2-D: a fan of up to 60 rays in one vertical plane, where each lands, and the ionosphere behind them |
+
+`model=iri` (default; PyIRI monthly climatology) or `model=chapman` with `fof2`, `hmf2`, `scale`. The package's own accuracy
+warnings are passed on in `warnings`. Limit: 30 requests per minute per address, one run at a time (503 when busy). Rays in three
+dimensions are not served. skymamba 0.1.0 from PyPI; alpha, checked against theory and not yet against measurements
+([known limits](https://skymamba.readthedocs.io/en/stable/user/limits/)).
+
+```bash
+curl "https://api.shibajichakraborty.science/skymamba/v1/rays2d?freq=14&azimuth=60&lat=32&lon=-100&time=2024-04-08T18:00Z"
+```
+
+Cite: Chakraborty, S. (2026), skymamba [Computer software], https://github.com/shibaji7/skymamba; for IRI, Forsythe et al. (2024), doi:10.1029/2023SW003739.
+
 ## Website extras on the same server
 
 - **Contact**: `/contact.html` shows an email address (encoded in the page, decoded in the browser); no form.
@@ -83,6 +102,7 @@ common/            shared FastAPI pieces: provenance, Redis cache, rate limit, e
 services/xrap/     app.py, Dockerfile (XRAP pinned to a commit), tests/
 services/scubas/   app.py, Dockerfile (SCUBAS and its 1989 example data pinned to a commit), tests/
 services/geopulse/ app.py, Dockerfile (GeoPulse and its Horton benchmark pinned to a commit), tests/
+services/skymamba/ app.py, Dockerfile (skymamba pinned to its PyPI release), tests/
 .github/workflows/ unit tests, live test, the full stack checked through Caddy, and the ops scripts on a fresh Ubuntu VM
 ops/               server runbook and scripts: bootstrap, deploy, check (see ops/README.md)
 ```

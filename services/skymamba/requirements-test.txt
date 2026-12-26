@@ -1,0 +1,7 @@
+skymamba==0.1.0
+PyIRI==0.1.7
+fastapi==0.165.*
+uvicorn[standard]==0.56.*
+redis==8.*
+httpx
+pytest

@@ -39,6 +39,7 @@ case "$mode" in
       check "xrap now"             "$(req "$api")/xrap/v1/now"              $(res "$api")
       check "scubas health"        "$(req "$api")/scubas/health"            $(res "$api")
       check "geopulse health"      "$(req "$api")/geopulse/health"          $(res "$api")
+      check "skymamba health"      "$(req "$api")/skymamba/health"          $(res "$api")
       check "website health"       "$(req "$site")/api/health.json"         $(res "$site")
       check "website /now"         "$(req "$site")/now.html"                $(res "$site")
     }
@@ -50,6 +51,7 @@ case "$mode" in
     check "xrap docs"            "https://api.$DOMAIN/xrap/docs"
     check "scubas health"        "https://api.$DOMAIN/scubas/health"
     check "geopulse health"      "https://api.$DOMAIN/geopulse/health"
+    check "skymamba health"      "https://api.$DOMAIN/skymamba/health"
     if [ "${2:-}" = site ]; then
       check "website home"       "https://$DOMAIN/"
       check "website server mode" "https://$DOMAIN/api/health.json"

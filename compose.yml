@@ -16,7 +16,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on: [website, xrap, scubas, geopulse]
+    depends_on: [website, xrap, scubas, geopulse, skymamba]
 
   website:
     image: ${WEBSITE_IMAGE:-ghcr.io/shibaji7/website:latest}
@@ -82,6 +82,22 @@ services:
     read_only: true
     tmpfs: [/tmp]
     mem_limit: 512m
+    cpus: 1.0
+    depends_on: [redis]
+
+  skymamba:
+    image: ${SKYMAMBA_IMAGE:-ghcr.io/shibaji7/research-api-skymamba:latest}
+    build:
+      context: .
+      dockerfile: services/skymamba/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 400m
     cpus: 1.0
     depends_on: [redis]
 

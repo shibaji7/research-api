@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [xrap, scubas, geopulse]
+        service: [xrap, scubas, geopulse, skymamba]
     env:
       SETUPTOOLS_SCM_PRETEND_VERSION_FOR_XRAP: "0.1+g3294843"
       SCUBAS_COMMIT: dd4ee93bde5b121909d0843b6688230b4e6a04f6
@@ -41,7 +41,7 @@ jobs:
         run: python -m pytest -q tests -k live
 
   stack:
-    # The whole server stack as it will run on the VPS: Caddy + website + XRAP + SCUBAS + GeoPulse + Redis.
+    # The whole server stack as it will run on the VPS: Caddy + website + XRAP + SCUBAS + GeoPulse + skymamba + Redis.
     runs-on: ubuntu-latest
     needs: test
     steps:
@@ -93,6 +93,13 @@ jobs:
           ok "http://api.localhost/geopulse/v1/benchmarks/horton2012?e_north=1"
           python3 -c "import json;j=json.load(open('/tmp/out'));d=[abs(s['difference_pct']) for s in j['substations'] if s['difference_pct'] is not None];print('Horton worst %:',max(d));assert max(d)<1"
           ok http://api.localhost/geopulse/docs
+          ok http://api.localhost/skymamba/health
+          ok http://api.localhost/skymamba/docs
+          # skymamba's published example: 14 MHz at 30 degrees under a 1e12 m^-3 Chapman layer lands 990 km away
+          ok "http://api.localhost/skymamba/v1/rays2d?model=chapman&fof2=8.9787&hmf2=300&scale=50&freq=14&elev_min=30&elev_max=30"
+          python3 -c "import json;j=json.load(open('/tmp/out'));print('30 deg lands at',j['rays'][0]['ground_range_km']);assert round(j['rays'][0]['ground_range_km'])==990"
+          ok "http://api.localhost/skymamba/v1/vertical"   # PyIRI inside the read-only container
+          docker stats --no-stream
           # contact page (email only, address encoded) and analytics loader
           ok http://localhost/contact.html
           ! grep -q 'chakras4@' /tmp/out
