@@ -39,11 +39,24 @@ cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 EOF
-cat > /etc/apt/apt.conf.d/52automatic-reboot <<'EOF'
-// Restart at 08:00 UTC, only when an installed update needs it (/var/run/reboot-required).
-Unattended-Upgrade::Automatic-Reboot "true";
-Unattended-Upgrade::Automatic-Reboot-Time "08:00";
+cat > /etc/systemd/system/weekly-restart.service <<'EOF'
+[Unit]
+Description=Weekly restart (applies security updates that need one)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --no-block reboot
 EOF
+cat > /etc/systemd/system/weekly-restart.timer <<'EOF'
+[Unit]
+Description=Restart every Sunday at 00:00 US Eastern time
+[Timer]
+OnCalendar=Sun *-*-* 00:00:00 America/New_York
+AccuracySec=1min
+Persistent=false
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload && systemctl enable --now weekly-restart.timer
 timedatectl set-timezone UTC 2>/dev/null || ln -sf /usr/share/zoneinfo/UTC /etc/localtime
 
 say "Swap (${SWAP_GB} GB)"
