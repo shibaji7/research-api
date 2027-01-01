@@ -39,6 +39,11 @@ cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 EOF
+cat > /etc/apt/apt.conf.d/52automatic-reboot <<'EOF'
+// Restart at 08:00 UTC, only when an installed update needs it (/var/run/reboot-required).
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "08:00";
+EOF
 timedatectl set-timezone UTC 2>/dev/null || ln -sf /usr/share/zoneinfo/UTC /etc/localtime
 
 say "Swap (${SWAP_GB} GB)"

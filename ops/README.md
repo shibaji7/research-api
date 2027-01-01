@@ -92,6 +92,8 @@ after a switch it may take up to an hour for HTTPS on the copy to be renewed if 
 
 ## Day to day
 
+- Security updates install themselves daily; when one needs a restart, the server restarts at 08:00 UTC and the
+  containers come back by themselves (`/etc/apt/apt.conf.d/52automatic-reboot`; cancel one with `sudo shutdown -c`).
 - Update: automatic within 5 minutes of a push to either repository (`journalctl -t autodeploy`); by hand:
   `ops/deploy.sh`. Pause the automatic one: `touch /srv/research-api/.autodeploy-off`.
 - Logs: `cd /srv/research-api && docker compose logs --tail 100 <service>`.
